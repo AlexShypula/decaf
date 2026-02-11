@@ -1,0 +1,16 @@
+results_file: /workspaces/decompile_search/data/exebench_mining/test_experiments/llm4decompile/stripped/test_real_O0_32/evaluated_results_n=32/detailed_results.jsonl
+verifier_model_path: /workspaces/decompile_search/data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_stripped/checkpoint-9200/
+output_dir: /workspaces/decompile_search/data/exebench_mining/test_experiments/llm4decompile/stripped/test_real_O0_32/evaluated_results_n=32/reranking/byte_dist
+split: real
+verifier_tokenizer_path: Qwen/Qwen3-32B
+verifier_devices:
+- '0'
+- '1'
+ref_asm_column: null
+ref_asm_field: stripped_ref_disassembly
+gen_asm_field: stripped_decompiled_object_disassembly
+asm_prompt_format: basic_asm_diff
+stop_if_equiv_asm: true
+max_samples: 32
+dist_field: reloc_norm_stripped_dist
+verification_strategy: asm_dist

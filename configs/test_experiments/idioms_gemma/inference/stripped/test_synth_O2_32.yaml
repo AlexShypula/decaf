@@ -1,0 +1,25 @@
+input_file: /workspaces/decompile_search/data/exebench_mining/merged_test_sets/merged_test_synth_with_stripped_and_hexrays_1000.jsonl
+output_dir: "/workspaces/decompile_search/data/exebench_mining/test_experiments/idioms_gemma/stripped/test_synth_O2_32"
+input_column: "hex-rays_O2"
+model_name: /workspaces/decompile_search/data/models/idioms_models/codegemma-7b-functions-idioms-merged
+tensor_parallel_size: 1
+max_model_len: 4096
+gpu_memory_utilization: 0.95
+trust_remote_code: true
+temperature: 0.8
+top_p: 1.0
+top_k: -1
+num_samples: 32
+max_tokens: 4096
+stop_sequences: ['#', '\n\n\n']
+debug: false
+limit: null
+start_from: 0
+devices: "3"
+
+add_header_to_prompt: false 
+do_idioms_prompt: true
+do_stripped_edit_prompt: false
+
+output_column: "generations"
+cleaned_output_column: "extracted_functions"

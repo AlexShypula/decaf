@@ -1,0 +1,18 @@
+input_jsonl: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/stripped/test_synth_O2_32/results.jsonl"
+output_dir: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/stripped/test_synth_O2_32/evaluated_results_n=32"
+generations_column: "generations"
+data_type: "synthetic"
+compiler_flags: "-O2 -fno-inline -fkeep-static-functions -fno-builtin -lm -pipe"
+limit: null
+start_from: 0
+debug: false
+shuffle: false
+n_jobs: 70
+
+save_filtered_results: false 
+exec_use_ref_func_name: true
+add_psyche_c_deps: true
+extract_deps_strategy: "deps_first"
+eval_stripped_bytes: true
+use_exebench_deps: false
+skip_execution: true

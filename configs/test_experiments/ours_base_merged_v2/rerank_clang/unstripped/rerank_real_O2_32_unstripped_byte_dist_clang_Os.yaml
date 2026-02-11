@@ -1,0 +1,18 @@
+results_file: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/unstripped/test_real_O2_32/evaluated_results_n=32/reprocessed_clang.jsonl"
+verifier_model_path: "/workspaces/decompile_search/data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_unstripped/checkpoint-7600/"
+output_dir: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/unstripped/test_real_O2_32/evaluated_results_n=32/reranking_clang_Os/byte_dist"
+split: "real"
+verifier_tokenizer_path: "Qwen/Qwen3-32B"
+verifier_devices:
+  - "0"
+  - "1"
+ref_asm_column: null
+ref_asm_field: "reference_func_asm"
+gen_asm_field: "clang_decompiled_object_disassembly_-Os"
+dist_field: "clang_reloc_norm_dist_-Os"
+asm_prompt_format: "basic_asm_diff"
+verification_strategy: "asm_dist"
+stop_if_equiv_asm: true
+max_samples: 32
+exact_match_field: "clang_reloc_exact_match_-Os"
+stripped_exact_match_field: "clang_stripped_reloc_exact_match_-Os"

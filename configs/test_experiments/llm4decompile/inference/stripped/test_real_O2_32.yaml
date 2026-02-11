@@ -1,0 +1,20 @@
+input_file: /workspaces/decompile_search/data/exebench_mining/merged_test_sets/merged_test_real_with_stripped_and_hexrays_1000.jsonl
+output_dir: "/workspaces/decompile_search/data/exebench_mining/test_experiments/llm4decompile/stripped/test_real_O2_32"
+input_column: "strip_decompile_-O2"
+model_name: LLM4Binary/llm4decompile-22b-v2
+tensor_parallel_size: 1
+max_model_len: 4096
+gpu_memory_utilization: 0.95
+trust_remote_code: true
+temperature: 0.8
+top_p: 1.0
+top_k: -1
+num_samples: 32
+max_tokens: 4096
+stop_sequences: ['#', '\n\n\n']
+debug: false
+limit: null
+start_from: 0
+devices: "1"
+
+add_header_to_prompt: false

@@ -1,0 +1,26 @@
+input_file: /workspaces/decompile_search/data/exebench_mining/merged_test_sets/merged_test_real_with_stripped_and_hexrays_1000.jsonl
+output_dir: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/unstripped/test_real_O0_32"
+input_column: "decompile_-O0.source"
+model_name: /workspaces/decompile_search/data/models/jan_experiments/stripped_unstripped_22b_unstripped_stop/checkpoint-4170/
+tensor_parallel_size: 1
+max_model_len: 4096
+gpu_memory_utilization: 0.95
+trust_remote_code: true
+temperature: 0.8
+top_p: 1.0
+top_k: -1
+num_samples: 32
+max_tokens: 4096
+stop_sequences: ['#', '\n\n\n']
+debug: false
+limit: null
+start_from: 0
+devices: "4"
+
+add_header_to_prompt: true
+
+do_idioms_prompt: false
+do_stripped_edit_prompt: false
+
+output_column: "generations"
+cleaned_output_column: "extracted_functions"

@@ -1,0 +1,14 @@
+# Clang reprocessing config for stripped/test_synth_O0_32
+input_jsonl: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/stripped/test_synth_O0_32/evaluated_results_n=32/detailed_results.jsonl"
+output_jsonl: "/workspaces/decompile_search/data/exebench_mining/test_experiments/ours_base_merged_v2/stripped/test_synth_O0_32/evaluated_results_n=32/reprocessed_clang.jsonl"
+data_type: "synthetic"
+extract_ref_bytes: false
+use_ref_deps: false
+compiler_flags: "-fno-inline -fno-builtin -pipe"
+optimization_levels: ["-Os", "-O2"]
+compiler_type: "clang"
+generations_column: "generations"
+n_jobs: 70
+limit: null
+start_from: null
+debug: false
