@@ -1,19 +1,38 @@
-#!/bin/bash
-# Download script for Decaf models and datasets from HuggingFace
-# Usage: ./scripts/download.sh [--models-only | --data-only | --all]
+#!/usr/bin/env bash
+# Download Decaf models and datasets from HuggingFace.
+#
+# Usage:
+#   ./scripts/download.sh                       # default = --all
+#   ./scripts/download.sh --models-only         # all generators + rerankers
+#   ./scripts/download.sh --data-only           # ExeBench test sets + Juliet dataset
+#   ./scripts/download.sh --juliet-only         # just Decaf-Juliet-Funceval (~707 MB)
+#   ./scripts/download.sh --gen-1.3b            # just the 1.3b generator
+#   ./scripts/download.sh --gen-6.7b            # just the 6.7b generator
+#   ./scripts/download.sh --gen-22b             # just the 22b generator
+#
+# Auth: set HF_TOKEN in your env or in .dotenv. Public repos work without one.
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-# HuggingFace organization
 HF_ORG="decaf-usenix"
 
-# === Model mappings ===
-# HF repo -> local path (relative to project root)
-GENERATOR_REPO="${HF_ORG}/Decaf-Gen-22b"
-GENERATOR_DIR="data/models/jan_experiments/stripped_unstripped_22b_unstripped_stop/checkpoint-4170"
+# Load HF_TOKEN from .dotenv if not already in env
+if [[ -z "${HF_TOKEN:-}" && -f "${PROJECT_ROOT}/.dotenv" ]]; then
+    set -a; source "${PROJECT_ROOT}/.dotenv"; set +a
+fi
+
+# === Model mappings (HF repo -> local path relative to project root) ===
+GEN_22B_REPO="${HF_ORG}/Decaf-Gen-22b"
+GEN_22B_DIR="data/models/jan_experiments/stripped_unstripped_22b_unstripped_stop/checkpoint-4170"
+
+GEN_6_7B_REPO="${HF_ORG}/Decaf-Gen-6.7b"
+GEN_6_7B_DIR="data/models/jan_experiments/stripped_unstripped_6.7b_stripped_stop/checkpoint-12960"
+
+GEN_1_3B_REPO="${HF_ORG}/Decaf-Gen-1.3b"
+GEN_1_3B_DIR="data/models/jan_experiments/stripped_unstripped_1.3b_stripped_stop/checkpoint-16110"
 
 RERANKER_STRIPPED_REPO="${HF_ORG}/Decaf-ReRanker-32b-stripped"
 RERANKER_STRIPPED_DIR="data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_stripped/checkpoint-9200"
@@ -24,117 +43,127 @@ RERANKER_UNSTRIPPED_DIR="data/models/verifier-late-december/O0_O2_32b_classifier
 # === Dataset mappings ===
 TEST_SETS_REPO="${HF_ORG}/Decaf-Test-Sets"
 TEST_SETS_DIR="data/exebench_mining/merged_test_sets"
-# HF filename -> local filename
-TEST_REAL_HF="test_real.jsonl"
 TEST_REAL_LOCAL="merged_test_real_with_stripped_and_hexrays_1000.jsonl"
-TEST_SYNTH_HF="test_synth.jsonl"
 TEST_SYNTH_LOCAL="merged_test_synth_with_stripped_and_hexrays_1000.jsonl"
 
-download_models() {
-    echo "=== Downloading Models ==="
+JULIET_REPO="${HF_ORG}/Decaf-Juliet-Funceval"
+JULIET_DIR="data/downstream/juliet-test-suite-c"
+JULIET_TARBALL="juliet_funceval.tar.gz"
 
-    echo ""
-    echo "[1/3] Downloading Decaf Generator (22b)..."
-    mkdir -p "${PROJECT_ROOT}/${GENERATOR_DIR}"
-    huggingface-cli download "${GENERATOR_REPO}" \
-        --local-dir "${PROJECT_ROOT}/${GENERATOR_DIR}"
-
-    echo ""
-    echo "[2/3] Downloading Decaf ReRanker - Stripped (32b)..."
-    mkdir -p "${PROJECT_ROOT}/${RERANKER_STRIPPED_DIR}"
-    huggingface-cli download "${RERANKER_STRIPPED_REPO}" \
-        --local-dir "${PROJECT_ROOT}/${RERANKER_STRIPPED_DIR}"
-
-    echo ""
-    echo "[3/3] Downloading Decaf ReRanker - Unstripped (32b)..."
-    mkdir -p "${PROJECT_ROOT}/${RERANKER_UNSTRIPPED_DIR}"
-    huggingface-cli download "${RERANKER_UNSTRIPPED_REPO}" \
-        --local-dir "${PROJECT_ROOT}/${RERANKER_UNSTRIPPED_DIR}"
-
-    echo ""
-    echo "Models downloaded successfully."
-    echo "  Generator:            ${GENERATOR_DIR}"
-    echo "  ReRanker (stripped):  ${RERANKER_STRIPPED_DIR}"
-    echo "  ReRanker (unstripped): ${RERANKER_UNSTRIPPED_DIR}"
+# Use Python API for downloads (works regardless of `hf` / `huggingface-cli` version skew).
+hf_snapshot() {
+    local repo="$1" repo_type="$2" out_dir="$3"
+    mkdir -p "${out_dir}"
+    python3 - "$repo" "$repo_type" "$out_dir" <<'PY'
+import os, sys
+from huggingface_hub import snapshot_download
+repo, rtype, out = sys.argv[1], sys.argv[2], sys.argv[3]
+print(f"  -> {repo} ({rtype}) -> {out}")
+snapshot_download(repo_id=repo, repo_type=rtype, local_dir=out,
+                  token=os.environ.get("HF_TOKEN"))
+PY
 }
 
-download_data() {
-    echo "=== Downloading Test Sets ==="
+# Download a single dataset file (used for the Juliet tarball).
+hf_file() {
+    local repo="$1" filename="$2" out_dir="$3"
+    mkdir -p "${out_dir}"
+    python3 - "$repo" "$filename" "$out_dir" <<'PY'
+import os, sys, shutil
+from huggingface_hub import hf_hub_download
+repo, filename, out = sys.argv[1], sys.argv[2], sys.argv[3]
+p = hf_hub_download(repo_id=repo, repo_type="dataset", filename=filename,
+                    token=os.environ.get("HF_TOKEN"))
+dst = os.path.join(out, filename)
+shutil.copy(p, dst)
+print(f"  -> {repo}:{filename} -> {dst}")
+PY
+}
 
+download_gen_1_3b() {
+    echo "=== Decaf-Gen-1.3b ==="
+    hf_snapshot "${GEN_1_3B_REPO}" model "${PROJECT_ROOT}/${GEN_1_3B_DIR}"
+}
+
+download_gen_6_7b() {
+    echo "=== Decaf-Gen-6.7b ==="
+    hf_snapshot "${GEN_6_7B_REPO}" model "${PROJECT_ROOT}/${GEN_6_7B_DIR}"
+}
+
+download_gen_22b() {
+    echo "=== Decaf-Gen-22b ==="
+    hf_snapshot "${GEN_22B_REPO}" model "${PROJECT_ROOT}/${GEN_22B_DIR}"
+}
+
+download_rerankers() {
+    echo "=== Decaf-ReRanker-32b-stripped ==="
+    hf_snapshot "${RERANKER_STRIPPED_REPO}"   model "${PROJECT_ROOT}/${RERANKER_STRIPPED_DIR}"
+    echo "=== Decaf-ReRanker-32b-unstripped ==="
+    hf_snapshot "${RERANKER_UNSTRIPPED_REPO}" model "${PROJECT_ROOT}/${RERANKER_UNSTRIPPED_DIR}"
+}
+
+download_models() {
+    download_gen_1_3b
+    download_gen_6_7b
+    download_gen_22b
+    download_rerankers
+}
+
+download_test_sets() {
+    echo "=== Decaf-Test-Sets ==="
+    local tmp; tmp=$(mktemp -d)
+    hf_snapshot "${TEST_SETS_REPO}" dataset "${tmp}"
     mkdir -p "${PROJECT_ROOT}/${TEST_SETS_DIR}"
-
-    # Download to a temp dir, then rename files to match expected local names
-    local TMPDIR
-    TMPDIR=$(mktemp -d)
-
-    echo ""
-    echo "Downloading test sets from ${TEST_SETS_REPO}..."
-    huggingface-cli download "${TEST_SETS_REPO}" \
-        --repo-type dataset \
-        --local-dir "${TMPDIR}"
-
-    echo ""
-    echo "Copying test_real.jsonl -> ${TEST_REAL_LOCAL}"
-    cp "${TMPDIR}/${TEST_REAL_HF}" "${PROJECT_ROOT}/${TEST_SETS_DIR}/${TEST_REAL_LOCAL}"
-
-    echo "Copying test_synth.jsonl -> ${TEST_SYNTH_LOCAL}"
-    cp "${TMPDIR}/${TEST_SYNTH_HF}" "${PROJECT_ROOT}/${TEST_SETS_DIR}/${TEST_SYNTH_LOCAL}"
-
-    rm -rf "${TMPDIR}"
-
-    echo ""
-    echo "Test sets downloaded successfully."
+    cp "${tmp}/test_real.jsonl"  "${PROJECT_ROOT}/${TEST_SETS_DIR}/${TEST_REAL_LOCAL}"
+    cp "${tmp}/test_synth.jsonl" "${PROJECT_ROOT}/${TEST_SETS_DIR}/${TEST_SYNTH_LOCAL}"
+    rm -rf "${tmp}"
     echo "  Real:  ${TEST_SETS_DIR}/${TEST_REAL_LOCAL}"
     echo "  Synth: ${TEST_SETS_DIR}/${TEST_SYNTH_LOCAL}"
 }
 
-print_usage() {
-    echo "Usage: $0 [--models-only | --data-only | --all]"
-    echo ""
-    echo "Downloads Decaf models and datasets from HuggingFace."
-    echo ""
-    echo "Options:"
-    echo "  --models-only    Download only the trained models"
-    echo "  --data-only      Download only the test datasets"
-    echo "  --all            Download both models and datasets (default)"
-    echo ""
-    echo "Prerequisites:"
-    echo "  - huggingface-cli installed (pip install huggingface_hub)"
-    echo "  - Logged in to HuggingFace (huggingface-cli login)"
-    echo ""
-    echo "Models:"
-    echo "  ${GENERATOR_REPO}          -> ${GENERATOR_DIR}"
-    echo "  ${RERANKER_STRIPPED_REPO}   -> ${RERANKER_STRIPPED_DIR}"
-    echo "  ${RERANKER_UNSTRIPPED_REPO} -> ${RERANKER_UNSTRIPPED_DIR}"
-    echo ""
-    echo "Datasets:"
-    echo "  ${TEST_SETS_REPO} -> ${TEST_SETS_DIR}/"
+download_juliet() {
+    echo "=== Decaf-Juliet-Funceval ==="
+    local tmp; tmp=$(mktemp -d)
+    hf_file "${JULIET_REPO}" "${JULIET_TARBALL}" "${tmp}"
+    mkdir -p "${PROJECT_ROOT}/${JULIET_DIR}"
+    echo "  extracting ${JULIET_TARBALL} -> ${JULIET_DIR}/"
+    tar -xzf "${tmp}/${JULIET_TARBALL}" -C "${PROJECT_ROOT}/${JULIET_DIR}"
+    rm -rf "${tmp}"
+    echo "  done. (${PROJECT_ROOT}/${JULIET_DIR})"
 }
 
-# Parse arguments
-case "${1:-}" in
-    --models-only)
-        download_models
-        ;;
-    --data-only)
-        download_data
-        ;;
-    --all|"")
-        download_models
-        download_data
-        ;;
-    --help|-h)
-        print_usage
-        exit 0
-        ;;
-    *)
-        echo "Unknown option: $1"
-        print_usage
-        exit 1
-        ;;
-esac
+download_data() {
+    download_test_sets
+    download_juliet
+}
 
-echo ""
-echo "=== Download Complete ==="
-echo "You can now run experiments using the downloaded models and datasets."
-echo "See configs/test_experiments/ for example configurations."
+print_usage() {
+    cat <<USAGE
+Usage: $0 [option]
+
+  --all           Download everything (default).
+  --models-only   Download all 3 generators + 2 rerankers.
+  --data-only     Download Decaf-Test-Sets and Decaf-Juliet-Funceval.
+  --juliet-only   Just the Juliet dataset (~707 MB).
+  --gen-1.3b      Just the 1.3b generator.
+  --gen-6.7b      Just the 6.7b generator.
+  --gen-22b       Just the 22b generator.
+
+Models go under ${PROJECT_ROOT}/data/models/...
+Datasets go under ${PROJECT_ROOT}/data/...
+
+Set HF_TOKEN in env or .dotenv to avoid rate limits.
+USAGE
+}
+
+case "${1:---all}" in
+    --all)            download_models; download_data ;;
+    --models-only)    download_models ;;
+    --data-only)      download_data ;;
+    --juliet-only)    download_juliet ;;
+    --gen-1.3b)       download_gen_1_3b ;;
+    --gen-6.7b)       download_gen_6_7b ;;
+    --gen-22b)        download_gen_22b ;;
+    -h|--help)        print_usage ;;
+    *)                print_usage; exit 1 ;;
+esac

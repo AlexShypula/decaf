@@ -87,9 +87,9 @@ class ClassifierVerifier:
         atexit.register(self._devnull.close)
         self.llm = LLM(model=self.model_path, 
                        tokenizer=self.tokenizer_path, 
-                       task="classify", 
                        enforce_eager=True, 
-                       tensor_parallel_size=len(self.devices))
+                       tensor_parallel_size=len(self.devices),
+                       runner="pooling")
         
     def make_prompt(self, reference_asm, generated_asm, split):
         assert split in {"synthetic", "real"}, f"Invalid split '{split}'. Expected 'synthetic' or 'real'."
@@ -179,6 +179,8 @@ def get_row_verification_scores(row, verifier: ClassifierVerifier, cfg: SearchCo
     if not cfg.use_ref_from_results:
         ref_asm = row[cfg.ref_asm_column]
     else:
+        if not results:
+            return {}
         # Get first result - handle both string and int keys
         first_key = list(results.keys())[0]
         ref_asm = results[first_key][cfg.ref_asm_field]
@@ -427,13 +429,22 @@ def check_best_of_n_results(results_dict: dict, indices: list, exact_match_field
     
     for index in indices:
         result = results_dict[index]
-        is_correct |= result["io_correct"]
+        # object_exact_match implies io_correct — apply the same override here
+        # so that already-evaluated results on disk benefit without re-running
+        # the evaluator (reloc_exact_match is intentionally excluded because it
+        # requires correct symbol-name alignment, which we can't assume for
+        # stripped binaries).
+        sample_correct = result["io_correct"] or result.get("object_exact_match", False)
+        is_correct |= sample_correct
         c_dist = min(c_dist, result["c_dist"])
-        runtime_ok |= not result["run_failed"]
+        runtime_ok |= not result["run_failed"] and not result["compilation_failed"]
         compile_ok |= not result["compilation_failed"]
         io_percentage = max(io_percentage, result["io_percentage"])
         reloc_exact_match |= result.get(_exact_match_field, False)
         stripped_reloc_exact_match |= result.get(_stripped_exact_match_field, False)
+    # Cap inf (compilation failed for all selected samples) at 1.0 so the mean stays finite
+    if c_dist == float('inf'):
+        c_dist = 1.0
     return is_correct, c_dist, runtime_ok, compile_ok, io_percentage, reloc_exact_match, stripped_reloc_exact_match
 
 

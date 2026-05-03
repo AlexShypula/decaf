@@ -38,6 +38,20 @@ WORKING_PATH = "/usr/src/.venv/bin:/root/.local/share/uv/python/cpython-3.11.11-
 
 BUFFER_TOKENS = 32
 
+# BPE tokenizers (GPT-2-style byte-level BPE used by LLaMA/DeepSeek/etc.) represent
+# a leading space as Ġ (U+0120) and a newline as Ċ (U+010A).  Newer VLLM versions
+# stopped auto-converting these in .text for some tokenizer configurations, so we
+# clean them up explicitly.
+_BPE_SPACE = "\u0120"   # Ġ
+_BPE_NEWLINE = "\u010A" # Ċ
+
+def clean_vllm_output_text(text: str) -> str:
+    """Replace raw BPE token artifacts in VLLM output with their real characters."""
+    if _BPE_SPACE in text or _BPE_NEWLINE in text:
+        text = text.replace(_BPE_SPACE, " ").replace(_BPE_NEWLINE, "\n")
+    return text
+
+
 @dataclass
 class CompletionOutput:
     """Compatibility class to match VLLM's CompletionOutput structure."""
@@ -108,8 +122,10 @@ class VLLMSampler:
     
     
     def _truncate_prompt(self, prompt: str, max_prompt_tokens: int) -> str:
-        return self.tokenizer.decode(self.tokenizer.encode(prompt)[:max_prompt_tokens])
-        
+        tokens = self.tokenizer.encode(prompt, add_special_tokens=False)
+        if len(tokens) <= max_prompt_tokens:
+            return prompt
+        return self.tokenizer.decode(tokens[:max_prompt_tokens], skip_special_tokens=True, clean_up_tokenization_spaces=False)
 
     def sample(self, prompt: str, max_tokens: int = None, n: int = None, top_p: float = None, temperature: float = None, override_client = None) -> str:
         if self.llm is None:
@@ -396,8 +412,11 @@ class VLLMSamplerClientServer:
         return len(text.split()) * 1.3  # Rough estimate, could be improved
     
     def _truncate_prompt(self, prompt: str, max_prompt_tokens: int) -> str:
-        return self.tokenizer.decode(self.tokenizer.encode(prompt)[:max_prompt_tokens])
-    
+        tokens = self.tokenizer.encode(prompt, add_special_tokens=False)
+        if len(tokens) <= max_prompt_tokens:
+            return prompt
+        return self.tokenizer.decode(tokens[:max_prompt_tokens], skip_special_tokens=True, clean_up_tokenization_spaces=False)
+
     def prepare_prompt_for_tgi(self, prompt: str) -> str:
         return f"{self.tokenizer.bos_token}{prompt}"
     

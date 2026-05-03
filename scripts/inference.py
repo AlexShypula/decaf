@@ -49,7 +49,7 @@ from src.utils.prompt import (edit_create_prompt, clean_redundant_deps, clean_de
                               )
 from scripts.create_base_training_pairs import extract_input_data_and_header
 
-from src.models.vllm_sampler import VLLMSampler
+from src.models.vllm_sampler import VLLMSampler, clean_vllm_output_text
 from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
@@ -274,7 +274,7 @@ def run_batch_inference_iterative(
                 final_dict["prompt"] = prompt_output.prompt
 
             # Fix variable name collision: use output_idx instead of i
-            _generations = [prompt_output.outputs[output_idx].text for output_idx in range(len(prompt_output.outputs))]
+            _generations = [clean_vllm_output_text(prompt_output.outputs[output_idx].text) for output_idx in range(len(prompt_output.outputs))]
             _extracted_functions = [extract_c_function(generation, stop_sequences) for generation in _generations]
             _logprobs = [process_generation_for_logprobs(output) for output in prompt_output.outputs]
             
@@ -349,7 +349,7 @@ def run_batch_inference(
     for prompt_output, input_dict in zip(batched_outputs, batch_inputs):
         
         _prompt = prompt_output.prompt
-        generations = [prompt_output.outputs[i].text for i in range(len(prompt_output.outputs))]
+        generations = [clean_vllm_output_text(prompt_output.outputs[i].text) for i in range(len(prompt_output.outputs))]
         extracted_functions = [extract_c_function(generation, stop_sequences) for generation in generations
                                ]
         _logprobs = [process_generation_for_logprobs(output) for output in prompt_output.outputs]

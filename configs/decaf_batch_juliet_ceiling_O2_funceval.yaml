@@ -1,0 +1,81 @@
+# Re-run of the ceiling-O2 batch pipeline with the CUSTOM fine-tuned model
+# (jan_experiments/stripped_unstripped_22b_unstripped_stop/checkpoint-4170),
+# replacing the prior run that mistakenly used the public LLM4Decompile base
+# model. The custom checkpoint is trained to emit `// Deps\n... // Source\n...`,
+# so the pipeline's gen_deps / gen_source split (decaf_e2e_pipeline.py:846)
+# will actually fire instead of silently falling through to synth_deps.
+#
+# Outputs are placed in *_funceval suffixed dirs so this run doesn't clobber
+# the prior fourth_try outputs (which are still referenced by the existing
+# experiments_funcs/_reference ceiling).
+
+bin_dir: data/downstream/juliet-test-suite-c/bin_subset_ceiling_O2
+binary_suffix: -stripped
+ghidra_workers: 50
+
+# *** New, isolated batch output dir — keeps prepared.jsonl + ghidra outputs
+#     separate from the LLM4Decompile run. ***
+output_dir: data/downstream/juliet-test-suite-c/batch_output_ceiling_O2_funceval
+
+# Per-method merged source dirs (for the file-level pipeline; we don't strictly
+# need them for funceval, but the merge stage writes here).
+source_output_dir: data/downstream/juliet-test-suite-c/source_subset_ceiling_O2_funceval
+
+stripped: null
+decompile_column: strip_decompile_-O2
+extract_original_bytes: true
+
+# *** Custom fine-tuned model (the one trained on deps_first.jsonl pairs). ***
+model_name: data/models/jan_experiments/stripped_unstripped_22b_unstripped_stop/checkpoint-4170
+
+inference_devices: 0,1,2,3
+tensor_parallel_size: 4
+
+# Long context — long Ghidra-decompiled inputs + room for the model's
+# `// Deps\n... // Source\n...` completion need 8192.
+max_model_len: 8192
+gpu_memory_utilization: 0.90
+
+# 32 samples per function (for rerank diversity).
+num_samples: 32
+temperature: 0.8
+top_p: 1.0
+top_k: -1
+trust_remote_code: true
+max_tokens: 8192
+
+# Keep '#' — the custom model is trained with the same `# This is the
+# decompiled header/source:\n... # What is the source code?\n` prompt
+# preamble as the base, and emits `// Deps\n` (not `#`) inside the
+# completion, so '#' is still a clean natural stop.
+stop_sequences:
+- "#"
+- "\n\n\n"
+
+max_batch_size: 16
+add_header_to_prompt: true
+opt_level: O2
+compiler_flags: -O2 -fno-inline -fno-builtin -lm
+eval_stripped_bytes: true
+n_jobs: 50
+max_generations: null
+logprob_alpha: 0.6
+
+# Verifier model is unchanged.
+verifier_model_path: data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_stripped/checkpoint-9200
+verifier_devices: 0,1,2,3
+
+limit: null
+debug: false
+
+# Reuse `prepare` from the existing batch_output_ceiling_O2 if it's already
+# done (it produces ghidra outputs + prepared.jsonl, model-agnostic). To do
+# that, copy or symlink batch_output_ceiling_O2/per_binary into
+# batch_output_ceiling_O2_funceval before launching, then skip 'prepare'.
+# Otherwise leave 'prepare' in stages for a clean run.
+stages:
+- prepare
+- infer
+- evaluate
+- rerank
+- merge

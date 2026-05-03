@@ -1,0 +1,16 @@
+results_file: "data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/stripped/test_real_O0_32/evaluated_results_n=32/detailed_results.jsonl"
+verifier_model_path: "data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_stripped/checkpoint-9200/"
+output_dir: "data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/stripped/test_real_O0_32/evaluated_results_n=32/reranking/vanilla"
+split: "real"
+verifier_tokenizer_path: "Qwen/Qwen3-32B"
+verifier_devices:
+  - "0"
+  - "1"
+ref_asm_column: null
+ref_asm_field: "stripped_ref_disassembly"
+gen_asm_field: "stripped_decompiled_object_disassembly"
+dist_field: "reloc_norm_stripped_dist"
+asm_prompt_format: "basic_asm_diff"
+verification_strategy: "vanilla"
+stop_if_equiv_asm: true
+max_samples: 32
