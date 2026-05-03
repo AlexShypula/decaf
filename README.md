@@ -8,7 +8,7 @@ This repository contains the code, configurations, and scripts for reproducing t
 > (anonymized) due to size: Decaf-Gen-{1.3b, 6.7b, 22b}, two 32B rerankers,
 > ExeBench test sets, and the Juliet vulnerability-detection dataset. The
 > provided download script fetches whichever subset you need (full set is
-> ~250 GB; the Juliet flow alone is ~20 GB with the 1.3b model).
+> >200 GB)
 
 ---
 
@@ -40,16 +40,17 @@ We recommend opening the repository as a **Dev Container** in VS Code.
 
 The `scripts/merged_test_set_experiments/` directory contains shell scripts for running the merged-test-set experiments (inference, evaluation, reranking) across the different models.
 
-For the **Juliet vulnerability-recovery** experiment (Section 5.X in the paper):
+For the **Juliet vulnerability-recovery** experiment:
 
-| Script | Description |
-|---|---|
-| `scripts/juliet/run_juliet_analysis_pipeline.sh` | Post-rerank: populate per-function source -> CodeQL -> summarize. Reads `reranked_results.jsonl` from the dataset, no GPU needed. |
-| `scripts/juliet/run_juliet_full_pipeline.sh` | End-to-end: prepare (Ghidra) -> infer -> evaluate -> rerank -> analysis. Needs GPUs for the inference and rerank stages. Skips `prepare` if the shipped per-binary Ghidra outputs are present. |
+```bash
+# End-to-end (GPUs needed): Ghidra prepare -> infer -> evaluate -> rerank -> analysis
+bash scripts/juliet/run_juliet_pipeline.sh
 
-Both honor stage subcommands (`populate`, `analyze`, `summarize` / `prepare`, `infer`, `evaluate`, `rerank`, `analysis`).
+# Re-run just the analysis side (no GPUs) against the shipped reranked_results.jsonl
+bash scripts/juliet/run_juliet_pipeline.sh analyze
+```
 
-The headline Juliet table reports `F1*`/`R*` (silent-as-negative) on the 238-balanced manifest for `ghidra_per_function` and `neural_no_headers_{vanilla,byte_dist,logprob}_per_function`.
+Individual stages are also addressable: `prepare`, `infer`, `evaluate`, `rerank`, `populate`, `codeql`, `summarize`. The `analyze` shortcut composes `populate -> codeql -> summarize`.
 
 ---
 
