@@ -2,7 +2,7 @@
 # Post-rebuttal: ours_base_1.3b inference
 # N=1 first (all 8 GPUs), then N=32
 
-CONFIG_DIR="configs/post_rebuttal_experiments/ours_base_1.3b/inference"
+CONFIG_DIR="configs/test_experiments/ours_base_1.3b/inference"
 
 echo "Starting ours_base_1.3b N=1 inference..."
 python scripts/inference.py --config_path "${CONFIG_DIR}/stripped/test_real_O0_1.yaml" &

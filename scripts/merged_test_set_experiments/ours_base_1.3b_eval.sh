@@ -1,7 +1,7 @@
 #!/bin/bash
 # Post-rebuttal: ours_base_1.3b evaluation (sequential, 70 workers)
 
-CONFIG_DIR="configs/post_rebuttal_experiments/ours_base_1.3b/eval"
+CONFIG_DIR="configs/test_experiments/ours_base_1.3b/eval"
 
 echo "Starting ours_base_1.3b evaluation..."
 

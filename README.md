@@ -8,7 +8,7 @@ This repository contains the code, configurations, and scripts for reproducing t
 > (anonymized) due to size: Decaf-Gen-{1.3b, 6.7b, 22b}, two 32B rerankers,
 > ExeBench test sets, and the Juliet vulnerability-detection dataset. The
 > provided download script fetches whichever subset you need (full set is
-> >200 GB)
+> over 200 GB)
 
 ---
 
@@ -30,7 +30,7 @@ We recommend opening the repository as a **Dev Container** in VS Code.
 | `scripts/inference.py` | LLM inference (vLLM) to sample from the LLMs for decompilation |
 | `scripts/evaluator.py` | Evaluation for LLM generated decompilations: compilation, execution, edit distance, etc. |
 | `scripts/eval_rerank.py` | Reranking using the different reranking methodologies |
-| `scripts/eval_rerank_comprehensive.py` | Comprehensive reranking evaluation with neural reranker |
+<!-- | `scripts/eval_rerank_comprehensive.py` | Comprehensive reranking evaluation with neural reranker | -->
 | `src/utils/exebench.py` | Core utility for compiling, executing, disassembling, and evaluating ExeBench examples |
 | `src/training/trainer.py` | Supervised Fine-Tuning training |
 
@@ -59,7 +59,7 @@ Individual stages are also addressable: `prepare`, `infer`, `evaluate`, `rerank`
 | Directory | Description |
 |---|---|
 | `configs/test_experiments/` | Inference / evaluation / reranking configs (merged test sets) |
-| `configs/post_rebuttal_experiments/ours_base_{1.3b,6.7b}/` | Per-model {inference, eval, rerank} × {stripped, unstripped} × {real, synth} × {O0, O2} × {n=1, n=32} configs |
+| `configs/test_experiments/ours_base_{1.3b,6.7b}/` | Per-model {inference, eval, rerank} × {stripped, unstripped} × {real, synth} × {O0, O2} × {n=1, n=32} configs |
 | `configs/decaf_batch_juliet_ceiling_O2_funceval.yaml` | Juliet O2 batch pipeline config (used by `run_juliet_full_pipeline.sh`) |
 
 ---
@@ -100,7 +100,7 @@ This validates core functionality (compilation, execution, distance metrics) wit
 
 2. **Merged-test-set experiments:** run the drivers under
    `scripts/merged_test_set_experiments/` or the configs under
-   `configs/post_rebuttal_experiments/ours_base_{1.3b,6.7b}/`:
+   `configs/test_experiments/ours_base_{1.3b,6.7b}/`:
    ```bash
    bash scripts/merged_test_set_experiments/ours_base_v2_n32_inference.sh
    bash scripts/merged_test_set_experiments/ours_base_v2_n32_eval.sh

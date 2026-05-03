@@ -1,7 +1,7 @@
 #!/bin/bash
 # Post-rebuttal: ours_base_6.7b reranking
 
-CONFIG_DIR="configs/post_rebuttal_experiments/ours_base_6.7b/rerank"
+CONFIG_DIR="configs/test_experiments/ours_base_6.7b/rerank"
 
 echo "=========================================="
 echo "Phase 1: Fast rerankers (byte_dist + log_prob)"
