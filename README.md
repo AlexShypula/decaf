@@ -59,7 +59,7 @@ Individual stages are also addressable: `prepare`, `infer`, `evaluate`, `rerank`
 | Directory | Description |
 |---|---|
 | `configs/test_experiments/` | Inference / evaluation / reranking configs (merged test sets) |
-| `configs/test_experiments/ours_base_{1.3b,6.7b}/` | Per-model {inference, eval, rerank} × {stripped, unstripped} × {real, synth} × {O0, O2} × {n=1, n=32} configs |
+<!-- | `configs/test_experiments/ours_base_{1.3b,6.7b}/` | Per-model {inference, eval, rerank} × {stripped, unstripped} × {real, synth} × {O0, O2} × {n=1, n=32} configs | -->
 | `configs/decaf_batch_juliet_ceiling_O2_funceval.yaml` | Juliet O2 batch pipeline config (used by `run_juliet_full_pipeline.sh`) |
 
 ---
@@ -95,7 +95,6 @@ This validates core functionality (compilation, execution, distance metrics) wit
    ./scripts/download.sh --models-only      # all generators + rerankers
    ./scripts/download.sh --data-only        # test sets + Juliet
    ./scripts/download.sh --juliet-only      # just the Juliet dataset (~707 MB)
-   ./scripts/download.sh --gen-1.3b         # just the 1.3b generator (~5 GB)
    ```
 
 2. **Merged-test-set experiments:** run the drivers under
