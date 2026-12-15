@@ -342,6 +342,13 @@ def decomp_header_source_prompt(decompiled_header: str, decompiled_source: str, 
     return prompt
 
 
+def decomp_identifier_dict_prompt(decompiled_header: str, decompiled_source: str, predicted_code: str, goal_condition_label: Optional[str] = None) -> str:
+    prompt = decomp_header_source_prompt(decompiled_header, decompiled_source, goal_condition_label)
+    prompt += predicted_code.strip() + "\n"
+    prompt += f"// What is the identifier mapping\n" 
+    return prompt 
+
+
 def clean_redundant_deps(header: str) -> str:
     """Clean the redundant dependencies"""
     new_lines = []
