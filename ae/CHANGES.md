@@ -25,6 +25,8 @@ C2 check: re-preparing 25 of the paper's Juliet binaries from their stored Ghidr
 | Task | File | Purpose |
 |---|---|---|
 | LOG | `ae/CHANGES.md` | This log |
+| R5 | `scripts/make_tables.py` | Recomputes every NDSS table cell from stored per-row results (paper-era rules), writes CSV + LaTeX with paper value and delta |
+| R5 | `ae/paper_cells.csv` | One row per NDSS table cell: paper value, metric, result file (relative to the data root) |
 
 ## Deleted files
 
