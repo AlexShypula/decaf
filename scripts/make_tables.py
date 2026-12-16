@@ -2,6 +2,7 @@
 
 Reads ae/paper_cells.csv (one row per NDSS table cell, in paper order) and writes, per table,
 <out>/<table>.csv (recomputed vs paper) and <out>/<table>.tex (recomputed values in the paper's layout).
+An optional `note` column in paper_cells.csv is printed next to cells that do not match.
 CPU only, standard library only. Each result file is streamed once; scans are cached in <out>/scan_cache.json.
 
     python scripts/make_tables.py --data-root /workspaces/decompile_search/data --out ae/tables
@@ -184,10 +185,11 @@ def main():
         total.update(counts)
         print("Table %-5s %s" % (table, ", ".join("%s %d" % kv for kv in sorted(counts.items()))))
         for c in tc:
-            if c["status"] in ("differs", "missing"):
+            if c["status"] in ("within_rounding", "differs", "missing"):
                 x = "missing" if c["recomputed"] is None else "%.2f" % c["recomputed"]
-                print("    %s: %s | %s | %s  paper %.1f  recomputed %s" % (c["status"], c["group"], c["row"],
-                                                                         c["column"], c["paper_value"], x))
+                note = "  [%s]" % c["note"] if c.get("note") else ""
+                print("    %s: %s | %s | %s  paper %.1f  recomputed %s%s" % (c["status"], c["group"], c["row"],
+                                                                           c["column"], c["paper_value"], x, note))
     print("All   " + ", ".join("%s %d" % kv for kv in sorted(total.items())))
     for p in sorted(missing):
         print("missing result file: " + p)
