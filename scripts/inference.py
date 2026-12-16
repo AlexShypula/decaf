@@ -397,6 +397,7 @@ class InferenceConfig:
     do_stripped_edit_prompt: bool = False 
     do_idioms_prompt: bool = False 
     remote_endpoint: Optional[str] = None  # added for artifact evaluation: OpenAI-compatible URL of a hosted vLLM server
+    single_bos_truncation: bool = False  # added for artifact evaluation: False = paper prompt truncation (double BOS), True = one BOS
     
     def process_input_file(self):
         if self.input_file is None:
@@ -509,6 +510,7 @@ start_from: 0
         llm = VLLMSamplerRemoteEndpoint(remote_endpoint=cfg.remote_endpoint, **sampler_kwargs)
     else:
         llm = VLLMSampler(**sampler_kwargs)
+    llm.single_bos_truncation = cfg.single_bos_truncation
     
     
     # Save configuration

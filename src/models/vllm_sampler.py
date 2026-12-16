@@ -68,6 +68,7 @@ class RequestOutput:
     finished: bool = True
 
 class VLLMSampler:
+    single_bos_truncation = False  # added for artifact evaluation: False = paper runs (prompt keeps the BOS text, vLLM adds a second BOS); True = truncation from 65f13cfa (one BOS)
     def __init__(self, model_name: str, 
                  tensor_parallel_size: int = 1, 
                  max_model_len: int = 4096, 
@@ -119,6 +120,8 @@ class VLLMSampler:
     
     
     def _truncate_prompt(self, prompt: str, max_prompt_tokens: int) -> str:
+        if not self.single_bos_truncation:
+            return self.tokenizer.decode(self.tokenizer.encode(prompt)[:max_prompt_tokens])
         tokens = self.tokenizer.encode(prompt, add_special_tokens=False)
         if len(tokens) <= max_prompt_tokens:
             return prompt
