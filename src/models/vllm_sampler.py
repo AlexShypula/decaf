@@ -1,4 +1,3 @@
-from vllm import LLM, SamplingParams
 from typing import List, Optional, Dict, Any, Union
 from transformers import AutoTokenizer
 import gc
@@ -97,6 +96,7 @@ class VLLMSampler:
         return len(self.tokenizer.encode(text))
     
     def load_model(self, model_name: str, tensor_parallel_size: int = 1, max_model_len: int = 4096, gpu_memory_utilization: float = 0.9, trust_remote_code: bool = True):
+        from vllm import LLM
         try:
             # Clean up any existing model first
             if hasattr(self, 'llm') and self.llm is not None:
@@ -143,6 +143,7 @@ class VLLMSampler:
         if temperature is None:
             temperature = self.temperature
             
+        from vllm import SamplingParams
         sampling_params = SamplingParams(n=n, top_p=top_p, temperature=temperature, max_tokens=max_tokens)
          # # Handle None values for sampling params
         # sampling_params_kwargs = {
@@ -177,6 +178,7 @@ class VLLMSampler:
         if temperature is None:
             temperature = self.temperature
             
+        from vllm import SamplingParams
         sampling_params = SamplingParams(n=n, top_p=top_p, temperature=temperature, max_tokens=max_tokens, logprobs=1)
                # Handle None values for sampling params
         # sampling_params_kwargs = {
@@ -207,6 +209,59 @@ class VLLMSampler:
 
 
 BUFFER_TOKENS = 32
+
+@dataclass
+class TokenLogprob:
+    """Stands in for vllm's Logprob (.logprob, .decoded_token) in remote outputs."""
+    logprob: float
+    decoded_token: str
+
+
+class VLLMSamplerRemoteEndpoint(VLLMSampler):
+    # Added for artifact evaluation: send generation to a hosted vLLM server so no local GPU is needed.
+    def __init__(self, remote_endpoint: str, **kwargs):
+        self.remote_endpoint = remote_endpoint
+        super().__init__(**kwargs)
+
+    def load_model(self, model_name: str, tensor_parallel_size: int = 1, max_model_len: int = 4096, gpu_memory_utilization: float = 0.9, trust_remote_code: bool = True):
+        self.model_name = model_name
+        self.llm = OpenAI(base_url=self.remote_endpoint, api_key=os.environ["REMOTE_ENDPOINT_API_KEY"], timeout=600)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+
+    def _complete(self, prompt: str, n: int, top_p: float, temperature: float, max_tokens: int) -> RequestOutput:
+        # no stop sequences: local mode never passed them either
+        resp = self.llm.completions.create(model=self.model_name, prompt=prompt, n=n, top_p=top_p, temperature=temperature,
+                                           max_tokens=max_tokens, logprobs=1,
+                                           extra_body={"return_tokens_as_token_ids": True})
+        outputs = []
+        for c in sorted(resp.choices, key=lambda c: c.index):
+            token_ids = [int(t.split(":", 1)[1]) for t in c.logprobs.tokens]
+            logprobs = [{tid: TokenLogprob(lp, self.tokenizer.decode([tid]))}
+                        for tid, lp in zip(token_ids, c.logprobs.token_logprobs)]
+            outputs.append(CompletionOutput(index=c.index, text=c.text, token_ids=token_ids, logprobs=logprobs,
+                                            cumulative_logprob=sum(c.logprobs.token_logprobs), finish_reason=c.finish_reason))
+        return RequestOutput(prompt=prompt, outputs=outputs)
+
+    def sample_batch(self, prompts: List[str], max_tokens: int = None, n: int = None,
+                     top_p: float = None, temperature: float = None, override_client = None) -> List[RequestOutput]:
+        # same truncation and batch-wide max_tokens as VLLMSampler.sample_batch
+        prompts = [self._truncate_prompt(prompt, self.max_prompt_tokens) for prompt in prompts]
+        if max_tokens is None:
+            input_len = max([self._token_len(prompt) for prompt in prompts])
+            max_tokens = int(self.max_tokens - input_len - BUFFER_TOKENS)
+            if max_tokens < 0:
+                raise ValueError(f"Max tokens is too small for the input data. the max input length is {input_len} tokens, and we had max_tokens {self.max_tokens} tokens")
+        n = self.n if n is None else n
+        top_p = self.top_p if top_p is None else top_p
+        temperature = self.temperature if temperature is None else temperature
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            return list(pool.map(lambda p: self._complete(p, n, top_p, temperature, max_tokens), prompts))
+
+    def cleanup(self):
+        self.llm = None
+        self.tokenizer = None
+
 
 class VLLMSamplerClientServer:
     def __init__(self, model_name: str, 

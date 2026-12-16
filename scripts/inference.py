@@ -49,7 +49,7 @@ from src.utils.prompt import (edit_create_prompt, clean_redundant_deps, clean_de
                               )
 from scripts.create_base_training_pairs import extract_input_data_and_header
 
-from src.models.vllm_sampler import VLLMSampler, clean_vllm_output_text
+from src.models.vllm_sampler import VLLMSampler, VLLMSamplerRemoteEndpoint, clean_vllm_output_text
 from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
@@ -396,6 +396,7 @@ class InferenceConfig:
     input_generation_column: str = "generations"
     do_stripped_edit_prompt: bool = False 
     do_idioms_prompt: bool = False 
+    remote_endpoint: Optional[str] = None  # added for artifact evaluation: OpenAI-compatible URL of a hosted vLLM server
     
     def process_input_file(self):
         if self.input_file is None:
@@ -492,7 +493,7 @@ start_from: 0
     logger.info(f"Loaded {len(samples)} samples")
     
     # Load vLLM model
-    llm = VLLMSampler(
+    sampler_kwargs = dict(
         model_name=cfg.model_name,
         tensor_parallel_size=cfg.tensor_parallel_size,
         max_model_len=cfg.max_model_len,
@@ -504,6 +505,10 @@ start_from: 0
         stop_sequences=cfg.stop_sequences,
         max_tokens=cfg.max_tokens,
     )
+    if cfg.remote_endpoint:
+        llm = VLLMSamplerRemoteEndpoint(remote_endpoint=cfg.remote_endpoint, **sampler_kwargs)
+    else:
+        llm = VLLMSampler(**sampler_kwargs)
     
     
     # Save configuration
