@@ -26,4 +26,5 @@ Restored unchanged from the original checkout (R1(c)): `scripts/merged_test_set_
 
 - `scripts/make_tables.py`: recomputes the NDSS tables from stored results (R5).
 - `ae/paper_cells.csv`: paper value and source file for each table cell (R5).
+- `ae/CAMERA_READY_FIXES.md`: paper cells off by rounding and other corrections for the camera-ready version (CR).
 - `ae/CHANGES.md`: this file.
