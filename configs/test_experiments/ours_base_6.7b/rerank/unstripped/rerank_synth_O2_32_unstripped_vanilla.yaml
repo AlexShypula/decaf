@@ -1,6 +1,6 @@
-results_file: "data/exebench_mining/test_experiments/ours_base_6.7b/unstripped/test_synth_O2_32/evaluated_results_n=32/detailed_results.jsonl"
+results_file: "data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/unstripped/test_synth_O2_32/evaluated_results_n=32/detailed_results.jsonl"
 verifier_model_path: "data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_unstripped/checkpoint-7600/"
-output_dir: "data/exebench_mining/test_experiments/ours_base_6.7b/unstripped/test_synth_O2_32/evaluated_results_n=32/reranking/vanilla"
+output_dir: "data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/unstripped/test_synth_O2_32/evaluated_results_n=32/reranking/vanilla"
 split: "synthetic"
 verifier_tokenizer_path: "Qwen/Qwen3-32B"
 verifier_devices:

@@ -1,5 +1,5 @@
 input_file: data/exebench_mining/merged_test_sets/merged_test_real_with_stripped_and_hexrays_1000.jsonl
-output_dir: "data/exebench_mining/test_experiments/ours_base_1.3b/stripped/test_real_O2_1"
+output_dir: "data/exebench_mining/post_rebuttal_experiments/ours_base_1.3b/stripped/test_real_O2_1"
 input_column: "strip_decompile_-O2"
 model_name: data/models/jan_experiments/stripped_unstripped_1.3b_stripped_stop/checkpoint-16110
 tensor_parallel_size: 1

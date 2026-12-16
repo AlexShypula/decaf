@@ -1,5 +1,5 @@
 input_file: data/exebench_mining/merged_test_sets/merged_test_synth_with_stripped_and_hexrays_1000.jsonl
-output_dir: "data/exebench_mining/test_experiments/ours_base_6.7b/unstripped/test_synth_O2_32"
+output_dir: "data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/unstripped/test_synth_O2_32"
 input_column: "decompile_-O2.source"
 model_name: data/models/jan_experiments/stripped_unstripped_6.7b_stripped_stop/checkpoint-12960
 tensor_parallel_size: 1

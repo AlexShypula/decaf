@@ -1,5 +1,5 @@
-input_jsonl: "data/exebench_mining/test_experiments/ours_base_1.3b/unstripped/test_synth_O0_1/results.jsonl"
-output_dir: "data/exebench_mining/test_experiments/ours_base_1.3b/unstripped/test_synth_O0_1/evaluated_results_n=1"
+input_jsonl: "data/exebench_mining/post_rebuttal_experiments/ours_base_1.3b/unstripped/test_synth_O0_1/results.jsonl"
+output_dir: "data/exebench_mining/post_rebuttal_experiments/ours_base_1.3b/unstripped/test_synth_O0_1/evaluated_results_n=1"
 generations_column: "generations"
 data_type: "synthetic"
 compiler_flags: "-O0 -fno-inline -fkeep-static-functions -fno-builtin -lm -pipe"
