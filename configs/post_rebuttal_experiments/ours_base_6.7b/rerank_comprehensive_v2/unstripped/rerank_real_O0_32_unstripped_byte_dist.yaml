@@ -1,0 +1,18 @@
+results_file: "/workspaces/decompile_search/data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/unstripped/test_real_O0_32/evaluated_results_n=32/detailed_results.jsonl"
+verifier_model_path: "/workspaces/decompile_search/data/models/verifier-late-december/O0_O2_32b_classifier_big_object_corrected_unstripped/checkpoint-7600/"
+output_dir: "/workspaces/decompile_search/data/exebench_mining/post_rebuttal_experiments/ours_base_6.7b/unstripped/test_real_O0_32/evaluated_results_n=32/reranking_comprehensive_v2/byte_dist"
+exact_match_field: object_exact_match
+stripped_exact_match_field: object_exact_match_stripped
+split: "real"
+verifier_tokenizer_path: "Qwen/Qwen3-32B"
+verifier_devices:
+  - "4"
+  - "5"
+ref_asm_column: null
+ref_asm_field: "reference_func_asm"
+gen_asm_field: "decompiled_object_disassembly"
+dist_field: "reloc_norm_dist"
+asm_prompt_format: "basic_asm_diff"
+verification_strategy: "asm_dist"
+stop_if_equiv_asm: true
+max_samples: 32

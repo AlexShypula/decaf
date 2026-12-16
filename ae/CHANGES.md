@@ -18,6 +18,8 @@ Full diff: `git diff --stat ae-backup-2026-12-15-open-science`.
 
 Missing modules that the released scripts import were restored unchanged from the research branch (C2): `scripts/create_base_training_pairs.py`, `scripts/decaf_binary_pipeline.py`, `src/utils/decomp_mapping.py`, `src/utils/per_function_header.py`, `shared/`.
 
+Configs restored unchanged from the original checkout (R1(d)): `configs/post_rebuttal_experiments/ours_base_{1.3b,6.7b}/**`, the 134 1.3B/6.7B configs whose `output_dir` holds the stored results (eval, inference, rerank, and 12 `rerank_comprehensive_v2`). The 36 `rerank_comprehensive_v2` configs that wrote nothing were left out. They use absolute `/workspaces/...` paths; `configs/test_experiments/ours_base_{1.3b,6.7b}/` are the same runs with repo-relative paths.
+
 ## New files
 
 - `scripts/make_tables.py`: recomputes the NDSS tables from stored results (R5).
