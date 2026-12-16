@@ -22,9 +22,6 @@ import logging
 import dotenv
 dotenv.load_dotenv('/workspaces/decompile_search/.dotenv')
 
-assert os.environ.get("HF_TOKEN") is not None, "HF_TOKEN is not set"
-assert os.environ.get("HF_TOKEN") != "", "HF_TOKEN is empty"
-
 logger = logging.getLogger(__name__)
 
 # VLLM_USE_V1=0
