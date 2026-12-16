@@ -21,16 +21,18 @@ The first eight cells are `within_rounding` in `make_tables.py`: the stored valu
 ## Other corrections for camera-ready
 
 1. **Juliet caption.** The caption says 296 functions. The evaluated manifest has 238 functions, and all 16 Juliet values are computed over those 238. Change 296 to 238.
-2. **Clang -Os byte distance (Table VIII).** In the clang -Os runs the byte-distance reference was built with gcc at -Os, not taken from the original gcc -O2 build that the other compiler-shift rows use. The stored values reproduce, but the method text does not describe them. The -O2 rows, the learned reranker and log-prob are not affected. Both alternatives are recomputed (`scratch/ae/r1_followup/B_clang_Os_byte_dist.md`); which one the table uses is still to be decided:
+2. **Clang -Os byte distance (Table VIII). Decided: replace with the original-binary values.** We incorrectly used a gcc -Os build as the byte-distance reference for the clang -Os Byte Dist cells. The caption says Byte Dist is the distance to the original binary (the gcc -O2 build), and that is the realistic setting. The -O2 columns, None, Log Prob and the learned reranker are not affected. Corrected values (`scratch/ae/r1_followup/b_clang_os/b_results.json`, `paperO2`):
 
-   | Byte Dist cell (Acc / Edit / Comp) | Stored (gcc -Os ref) | Original gcc -O2 binary | Matched clang -Os ref |
+   | Byte Dist, -Os column | Acc (paper -> new) | Edit (paper -> new) | Comp (paper -> new) |
    |---|---|---|---|
-   | Stripped Real-Os | 63.7 / 57.3 / 99.6 | 65.3 / 57.4 / 99.8 | 78.5 / 54.6 / 99.7 |
-   | Stripped Synth-Os (Edit / Comp) | 61.8 / 96.6 | 62.1 / 96.7 | 60.2 / 96.8 |
-   | Unstripped Real-Os | 64.2 / 47.4 / 99.4 | 61.8 / 47.8 / 99.5 | 79.8 / 43.8 / 99.3 |
-   | Unstripped Synth-Os | 45.5 / 38.3 / 94.5 | 45.1 / 38.7 / 94.5 | 50.3 / 36.8 / 94.5 |
+   | Stripped Real | 63.7 -> 65.3 | 57.3 -> 57.4 | 99.6 -> 99.8 |
+   | Stripped Synth | -- | 61.8 -> 62.1 | 96.6 -> 96.7 |
+   | Unstripped Real | 64.2 -> 61.8 | 47.4 -> 47.8 | 99.4 -> 99.5 |
+   | Unstripped Synth | 45.5 -> 45.1 | 38.3 -> 38.7 | 94.5 -> 94.5 |
 
-   With the original binary every ranking and bold/underline in the -Os columns is unchanged. With the matched clang -Os reference, Byte Dist beats the learned reranker on Real-Os (78.5 vs 70.2 stripped, 79.8 vs 60.4 unstripped).
+   Bold (best) is unchanged in every -Os column, and so is every claim in the appendix text (the reranker is best on stripped Real-Os Acc, 70.2 vs 65.3; Log Prob is best on unstripped Real-Os, 66.1 vs 61.8; Byte Dist stays below None on unstripped Synth-Os Acc, 45.1 vs 47.5). One underline moves: stripped Real-Os Acc, Byte Dist 65.3 is now second, above Log Prob 64.2, so the underline goes from Log Prob to Byte Dist. All other underlines stay.
+
+   Additional check, not the fix: with a matched clang -Os reference (target and candidates both built by clang -Os), Byte Dist would be 78.5 / 54.6 / 99.7 (stripped Real), 60.2 / 96.8 (stripped Synth), 79.8 / 43.8 / 99.3 (unstripped Real), 50.3 / 36.8 / 94.5 (unstripped Synth), best on Real-Os Acc. Details: `scratch/ae/r1_followup/B_clang_Os_byte_dist.md`.
 3. **Decaf-1.3B, unstripped Synth-O0 (Table VII): use the complete evaluation.** The paper row came from an evaluation that silently dropped candidates: `scripts/evaluator.py` discards a candidate whose evaluation raises, and that run hit storage pressure, keeping 21,606 of 32,000 candidates (105 rows with none). Scoring those empty rows with Edit 1.0 reproduces all four paper values exactly. The 2026-05-12 evaluation of the same generations (same checkpoint and config) is complete; use it:
 
    | Metric | Paper | Complete evaluation |
@@ -40,5 +42,5 @@ The first eight cells are `within_rounding` in `make_tables.py`: the stored valu
    | Edit | 46.9 | 41.6 |
    | Comp | 70.3 | 76.6 |
 
-   Details: `scratch/ae/r1_followup/A_decaf13b_unstripped_synthO0.md`. Four more evaluations behind paper cells also lost candidates (no empty rows): 6.7B stripped Real-O2 (19,040 of 32,000 kept), 1.3B stripped Real-O2 (29,431), 1.3B stripped Real-O0 (31,266), 6.7B stripped Real-O0 (30,858). Their paper values match the stored files, but N=1, best-of-32 and rerank there used the surviving candidates only.
+   Details: `scratch/ae/r1_followup/A_decaf13b_unstripped_synthO0.md`. Four more evaluations behind paper cells also lost candidates (no empty rows): 6.7B stripped Real-O2 (19,040 of 32,000 kept), 1.3B stripped Real-O2 (29,431), 1.3B stripped Real-O0 (31,266), 6.7B stripped Real-O0 (30,858). Their paper values match the stored files, but N=1, best-of-32 and rerank there used the surviving candidates only. Decided: all four are being re-evaluated in full (all 32,000 candidates each, new output directories, the stored files are kept), and the paper will report the updated numbers, with a note that we found some inconsistencies and updated the results.
 4. **Juliet build flags.** The paper says the Juliet binaries were built with `-O2 -fno-inline`. The Juliet `CMakeLists.txt` has `add_compile_options(-O0)` active and the `-O2 -fno-inline` line commented out, and the binaries have -O0 code shape (frame pointer set up in every function, locals stored and reloaded, no inlining). Fix the text to -O0, or rebuild at -O2 and rerun.
