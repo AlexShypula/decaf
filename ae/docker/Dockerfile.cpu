@@ -85,6 +85,15 @@ COPY --chown=$USERNAME . /workspaces/decompile_search
 RUN git clone -q https://github.com/jordiae/exebench data/exebench \
  && git -C data/exebench checkout -q 8b47d483c2e39ea40a304fbaac46e41a1a14272f
 
+# Vendored idioms package (src/idioms, plain files in this repo, not a submodule). scripts/evaluator.py imports
+# idioms.prepare / idioms.evaluator (src/idioms/*.py) and they import idioms.data (src/idioms/idioms/data), so it needs
+# both, as in the dev container: the editable install maps idioms.<module> to src/idioms/<module>.py, and src/idioms on
+# PYTHONPATH makes the package idioms itself src/idioms/idioms. If the repo is bind-mounted over this path the install
+# still points at it. Outside the image: pip install --no-deps -e src/idioms and export PYTHONPATH=$PWD:$PWD/src/idioms.
+USER root
+RUN pip install --no-cache-dir --no-deps --no-build-isolation -e src/idioms
+USER $USERNAME
+
 ENV PYTHONPATH=/workspaces/decompile_search:/workspaces/decompile_search/src/idioms \
     HF_HOME=/workspaces/decompile_search/data/hf_cache \
     TMP_ROOT=/tmp/ghidra_projects
