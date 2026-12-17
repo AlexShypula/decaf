@@ -6,7 +6,7 @@ correctly when using clang instead of gcc.
 """
 import pytest
 from pathlib import Path
-from datasets import load_dataset
+from exebench_rows import load_exebench_split
 from src.utils.exebench import ExebenchEvaluator
 
 
@@ -58,7 +58,7 @@ class TestClangCompilation:
     @pytest.fixture
     def exebench_valid_synth_dataset(self):
         """Load the ExeBench valid_synth split."""
-        return load_dataset('jordiae/exebench', split='valid_synth', trust_remote_code=True)
+        return load_exebench_split('valid_synth')
     
     @pytest.fixture
     def exebench_row_0(self, exebench_valid_synth_dataset):

@@ -2,9 +2,8 @@ import pytest
 import pprint
 import json
 import re
-from datasets import load_dataset
+from exebench_rows import load_exebench_split
 from src.utils.exebench import diff_io, exebench_dict_to_dict
-# from src.utils.exebench_new_draft_715 import ExebenchEvaluator, StorageCache
 from src.utils.exebench import ExebenchEvaluator, StorageCache
 import tempfile
 import shutil
@@ -24,13 +23,13 @@ class TestExebenchEvaluator:
     @pytest.fixture
     def exebench_row(self):
         """Load a sample row from ExeBench dataset."""
-        dataset = load_dataset('jordiae/exebench', split='test_synth', trust_remote_code=True)
+        dataset = load_exebench_split('test_synth')
         return dataset[0]
     
     @pytest.fixture
     def exebench_real_row(self):
         """Load the first sample row from ExeBench 'test_real' split."""
-        dataset = load_dataset('jordiae/exebench', split='test_real', trust_remote_code=True)
+        dataset = load_exebench_split('test_real')
         # Directly return the first row. The test will validate if it's usable.
         if len(dataset) == 0:
             pytest.skip("'test_real' split is empty.")
@@ -686,13 +685,13 @@ class TestStorageCache:
     @pytest.fixture
     def exebench_row(self):
         """Load a sample row from ExeBench dataset."""
-        dataset = load_dataset('jordiae/exebench', split='test_synth')
+        dataset = load_exebench_split('test_synth')
         return dataset[0]
 
     @pytest.fixture
     def exebench_real_row(self):
         """Load the first sample row from ExeBench 'test_real' split."""
-        dataset = load_dataset('jordiae/exebench', split='test_real')
+        dataset = load_exebench_split('test_real')
         # Directly return the first row. The test will validate if it's usable.
         if len(dataset) == 0:
             pytest.skip("'test_real' split is empty.")
@@ -815,16 +814,9 @@ class TestStorageCache:
             assert cached_file is not None, f"Cached file should exist, but got {cached_file}"
             glob_results = glob.glob(cache_dir + "/*")
             logging.info(f"Cache directory contents: {glob_results}")
-            json_file = [f for f in glob_results if f.endswith(".json")][0]
-            object_file = [f for f in glob_results if f.endswith(".o")][0]
-            assert len(glob.glob(cache_dir + "/*")) == 2, f"Cache directory should have 2 files, the json and the object file, but got {len(glob.glob(cache_dir + '/*'))}"
-            assert os.path.exists(json_file), f"JSON file should exist, but got {json_file}"
-            assert os.path.exists(object_file), f"Object file should exist, but got {object_file}"
-            with open(json_file) as f:
-                json_contents = json.load(f)
-            logging.info(f"JSON contents: {json_contents}")
-            json_first_key = list(json_contents.keys())[0] 
+            # StorageCache keeps no JSON index ("file existence IS the cache"); the JSON checks were written for the
+            # archived draft cache. Check that the object file is stored under its key instead.
             _key = evaluator.storage_cache._make_key(is_synthetic=True, test_case_idx=0, flags="-O0", func_def=func_def, suffix=".o")
-            assert json_first_key == _key, f"JSON file should have key {_key}, but got {json_first_key}"
-            assert json_contents[json_first_key] == object_file, f"JSON file should have value {object_file}, but got {json_contents[json_first_key]}"
+            assert cached_file == os.path.join(cache_dir, _key), f"Cached file should be {_key}, but got {cached_file}"
+            assert not [f for f in glob_results if f.endswith(".json")], f"Unexpected JSON index in {glob_results}"
 
