@@ -18,6 +18,7 @@ Full diff: `git diff --stat ae-backup-2026-12-15-open-science`.
 | TRUNC | `src/models/vllm_sampler.py`, `scripts/inference.py` | `VLLMSampler._truncate_prompt` (also used by `VLLMSamplerRemoteEndpoint`) again does `decode(encode(prompt)[:n])`, as in the paper runs: the prompt keeps the BOS text and vLLM adds a second BOS. The one-BOS truncation from 65f13cfa stays behind config field `single_bos_truncation` (default false) | Prompts match the stored paper prompts byte for byte (200/200 checked) |
 | R2b | `scripts/eval_rerank.py` | `from vllm import LLM` moved into `ClassifierVerifier`'s model loading, so Byte Dist and Log Prob reranking run without vllm installed | None |
 | E4b | `scripts/eval_rerank.py` | ClassifierVerifier: model load moved to load_model() and the classify call to _classify() (same calls). New ClassifierVerifierRemoteEndpoint(ClassifierVerifier) overrides only those two and sends prompts to a Runpod worker-vllm endpoint started with RUNNER=pooling (route /classify via /runsync, polling /status). Config field verifier_remote_endpoint (default unset = local); key from env REMOTE_ENDPOINT_API_KEY | None in local mode |
+| JULIET | `scripts/decompeval/populate_per_function_ghidra.py`, `populate_per_function_neural.py`, `analyze.sh`, `shared/CMakeLists.txt`, `scripts/juliet/*` | Removed header-injection and other options not used by the paper's Juliet path (`--with-system-headers`, `--inline-callees`, `--max-depth`; neural system-header mode, `--no-system-headers`, `--no-deps-sanitize`; `--common-headers`, `--no-juliet-support`; CMake `USE_COMMON_HEADERS`) | None: Table V inputs regenerate byte-identical; CodeQL rerun gives F1 1.7/25.0/29.6/29.8 |
 
 **Stop sequences (R7).** The inference configs set `stop_sequences`, but `VLLMSampler.sample` / `sample_batch` never passed them to vLLM in the paper runs. Remote mode also sends none, so outputs do not change.
 
@@ -32,4 +33,5 @@ Restored unchanged from the original checkout (R1(c)): `scripts/merged_test_set_
 - `scripts/make_tables.py`: recomputes the NDSS tables from stored results (R5).
 - `ae/paper_cells.csv`: paper value and source file for each table cell (R5).
 - `ae/CAMERA_READY_FIXES.md`: paper cells off by rounding and other corrections for the camera-ready version (CR).
+- `ae/run_juliet.sh`: one-command reproduction of Table V (Juliet CodeQL F1/P/R) from the shipped per-function inputs; about 8.5 min on 16 cores (X2).
 - `ae/CHANGES.md`: this file.
