@@ -9,9 +9,6 @@ set(CMAKE_C_EXTENSIONS ON)
 set(SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src" CACHE PATH
     "Decompiled source root")
 
-# Opt-in: force-include common_headers.h (catch-all fallback for decompiled)
-option(USE_COMMON_HEADERS  "Force-include common_headers.h" OFF)
-
 # Opt-in: force-include juliet_helpers.h (stub fallback for decompiled code
 # that still has #include "std_testcase.h")
 option(USE_JULIET_HELPERS  "Force-include juliet_helpers.h" OFF)
@@ -22,7 +19,7 @@ set(JULIET_SUPPORT_DIR "" CACHE PATH
     "Path to Juliet testcasesupport/ directory (adds -I for std_testcase.h)")
 
 set(SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH
-    "Directory containing common_headers.h / juliet_helpers.h")
+    "Directory containing juliet_helpers.h")
 
 file(GLOB_RECURSE BAD_FILES  CONFIGURE_DEPENDS "${SOURCE_DIR}/*/bad.c")
 file(GLOB_RECURSE GOOD_FILES CONFIGURE_DEPENDS "${SOURCE_DIR}/*/good.c")
@@ -37,10 +34,6 @@ endif()
 set(COMMON_FLAGS
     -w -fno-strict-aliasing -fcommon -fno-builtin -g
 )
-if(USE_COMMON_HEADERS)
-    list(APPEND COMMON_FLAGS "-include" "${SHARED_DIR}/common_headers.h")
-    message(STATUS "decompeval: force-including common_headers.h")
-endif()
 if(USE_JULIET_HELPERS)
     list(APPEND COMMON_FLAGS "-include" "${SHARED_DIR}/juliet_helpers.h")
     message(STATUS "decompeval: force-including juliet_helpers.h")

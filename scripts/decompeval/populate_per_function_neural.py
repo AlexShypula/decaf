@@ -8,13 +8,10 @@ file-level neural_*/O2/ output). For each entry in function_manifest.json:
   2. Find the matching row in reranked_results.jsonl by (binary_path, fname).
   3. Take the best-by-method (--method logprob | byte_dist | vanilla) generation.
   4. Split into // Deps / // Source via split_header_source_pair.
-  5. Add psyche_c_redundant_deps + system-header preamble.
+  5. Add psyche_c_redundant_deps.
   6. Write a self-contained .c.
 
 Each per-function .c structure:
-    /* system headers */
-    #include <stdio.h>
-    ...
     /* psyche-c redundant deps */
     #define NULL ((void *)0)
     typedef long scalar_t__;
@@ -37,104 +34,11 @@ Usage:
 """
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, '.')
 from src.utils.prompt import split_header_source_pair, add_psyche_c_deps
-from scripts.decompeval.populate_ghidra import LIBC_STUB_NAMES
-
-
-# We DO want system headers (so CodeQL's CWE rules see canonical declarations
-# of libc functions for taint tracking), but they conflict with the LLM's
-# placeholder libc redeclarations like `int /*<<< orphan*/ strncpy(char*,
-# char*, int)`. Strip those LLM lines, then include system headers.
-SYSTEM_HEADER_PREAMBLE = """\
-/* injected by populate_per_function_neural — system headers for CodeQL */
-#include <stddef.h>
-#include <stdint.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <wchar.h>
-#include <wctype.h>
-#include <ctype.h>
-#include <time.h>
-#include <math.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <errno.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-
-"""
-
-# Match LLM-emitted forward declarations of libc-ish names so we can strip them.
-# Pattern: optional `int /*<<< orphan*/` style decoration, then `<type> NAME (args);`
-_LIBC_NAME_ALT_NEURAL = '|'.join(sorted(re.escape(n) for n in LIBC_STUB_NAMES))
-LIBC_DECL_RE = re.compile(
-    r'^[ \t]*'
-    r'(?:[A-Za-z_]\w*\s*(?:/\*[^*]*\*/\s*)?\*?\s+)+'   # type tokens (may include /*<<< orphan*/)
-    r'(?:\*\s*)?'                                       # optional leading `*`
-    r'(?:' + _LIBC_NAME_ALT_NEURAL + r')\s*\([^;]*\)\s*;\s*$\n?',
-    re.MULTILINE,
-)
-
-
-def strip_libc_decls(deps_text: str) -> str:
-    """Remove LLM forward-decls of libc names that conflict with system headers."""
-    return LIBC_DECL_RE.sub('', deps_text)
-
-
-# Variables that system headers expose as extern; LLM often redeclares with
-# the wrong type (`int stdin` vs `extern FILE *stdin`).
-LLM_LIBC_VAR_RE = re.compile(
-    r'^[ \t]*'
-    r'(?:int|char|void|long|short|unsigned|signed|FILE|scalar_t__)\s*\*?\s*'
-    r'(?:stdin|stdout|stderr|errno|optarg|optind|opterr|optopt|environ|sys_errlist|sys_nerr|h_errno|tzname|timezone|daylight)\s*'
-    r';\s*$\n?',
-    re.MULTILINE,
-)
-
-# LLM-emitted placeholder struct redefinitions of common system structs.
-LLM_SYS_STRUCT_RE = re.compile(
-    r'^\s*struct\s+(?:sockaddr\w*|stat\w*|addrinfo|tm|timeval|timespec|iovec|in_addr|hostent|servent|protoent|netent|FILE|TYPE_\d+__)\s*'
-    r'\{[^}]*\}\s*;\s*$\n?',
-    re.MULTILINE,
-)
-
-# Lines containing the LLM training-corpus placeholder marker.
-ORPHAN_LINE_RE = re.compile(r'^.*<<< orphan.*\n?', re.MULTILINE)
-
-
-def sanitize_deps_for_system_headers(deps_text: str) -> str:
-    """Strip ONLY clearly-conflicting decls so LLM deps coexist with system headers.
-
-    What we strip:
-      - LLM forward-decls of libc functions (`int strncpy(char*,char*,int);`)
-        — system header has the canonical signature.
-      - LLM redefinitions of well-known system structs by NAME
-        (`struct sockaddr_in {…};`) — system header has the canonical layout.
-      - LLM redecls of stdin/stdout/stderr/errno — the LLM types these as
-        `int` or `int*` but they're `FILE*`/`int` per system headers.
-
-    What we DO NOT strip:
-      - Lines containing `<<< orphan` — the LLM uses these as placeholders
-        for *unknown* types/functions the body still references. Stripping
-        them blindly leaves the body referencing undeclared symbols.
-      - Synthetic typedefs like `TYPE_2__`, `scalar_t__` — the LLM body
-        depends on them.
-    """
-    deps_text = LIBC_DECL_RE.sub('', deps_text)          # libc fn redecls
-    deps_text = LLM_SYS_STRUCT_RE.sub('', deps_text)     # struct redefs
-    deps_text = LLM_LIBC_VAR_RE.sub('', deps_text)       # stdin/stdout/etc
-    return deps_text
 
 
 def real_to_funxxx(mapping: dict, real_name: str):
@@ -154,16 +58,6 @@ def main():
     ap.add_argument('--method', required=True,
                     choices=['logprob', 'byte_dist', 'vanilla'])
     ap.add_argument('--output-root', type=Path, required=True)
-    ap.add_argument('--no-system-headers', action='store_true',
-                    help="Don't prepend the SYSTEM_HEADER_PREAMBLE. Used for "
-                         "the fair-baseline comparison against Ghidra (which "
-                         "by default ships no system headers). The LLM-emitted "
-                         "deps block becomes the sole source of declarations.")
-    ap.add_argument('--no-deps-sanitize', action='store_true',
-                    help="Don't strip LLM redecls of libc / system structs / "
-                         "stdin-stdout-stderr from the deps block, even when "
-                         "we inject system headers. Used to measure the cost "
-                         "of LLM-vs-system conflicts when both coexist.")
     args = ap.parse_args()
 
     args.output_root.mkdir(parents=True, exist_ok=True)
@@ -259,25 +153,9 @@ def main():
             # Add psyche-c redundant deps to the deps block.
             deps_with_shim = add_psyche_c_deps(deps)
 
-            # System headers come first (CodeQL needs canonical libc decls for
-            # taint tracking). Strip the LLM's redeclarations of libc names,
-            # placeholder structs, orphan-marked decls, and stdin/stdout/etc
-            # so they don't conflict with the system headers. When
-            # --no-system-headers is set, we skip both the preamble and the
-            # libc-conflict sanitizer since the LLM's own decls are now the
-            # sole source of truth (this is the fair-baseline condition for
-            # comparison against bare Ghidra).
-            if args.no_system_headers:
-                preamble = ''
-                deps_block_label = '/* === Forward declarations and type definitions (LLM deps + psyche-c) === */\n'
-            else:
-                preamble = SYSTEM_HEADER_PREAMBLE
-                if not args.no_deps_sanitize:
-                    deps_with_shim = sanitize_deps_for_system_headers(deps_with_shim)
-                deps_block_label = '/* === Forward declarations and type definitions (LLM deps + psyche-c) === */\n'
+            deps_block_label = '/* === Forward declarations and type definitions (LLM deps + psyche-c) === */\n'
             assembled = (
-                preamble
-                + deps_block_label
+                deps_block_label
                 + deps_with_shim
                 + '\n\n/* === Function implementation === */\n'
                 + source

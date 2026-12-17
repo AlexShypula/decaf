@@ -18,8 +18,8 @@ from pathlib import Path
 DEFAULT_EXP = Path('data/downstream/juliet-test-suite-c/funceval_O2_experiments')
 
 # (display name, condition dir under funceval_O2_experiments/)
-# All neural conditions use no-system-headers to match the paper. The vanilla
-# row reports the no-rerank baseline (sample 0 by ranking_vanilla).
+# The vanilla row is the top candidate under ranking_vanilla (the verifier
+# model's ranking, reported as Decaf ReRanker in the paper).
 CONDS = [
     ('Reference (ceiling)',  '_reference_per_function'),
     ('Ghidra',               'ghidra_per_function'),

@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # Analyze one experiment directory end-to-end.
 #
-# Usage: analyze.sh <experiment_dir> [--manifest PATH] [--common-headers] [--juliet-helpers] [--no-juliet-support]
+# Usage: analyze.sh <experiment_dir> [--manifest PATH] [--juliet-helpers]
 #
 # For _reference conditions, the real Juliet testcasesupport/ is added via
 # -DJULIET_SUPPORT_DIR so that #include "std_testcase.h" resolves correctly.
-# Pass --no-juliet-support to disable this (not recommended for _reference).
 #
 # --manifest PATH    explicit manifest JSON (default: auto-detect from experiments dir name)
-# --common-headers   force-include common_headers.h (opt-in fallback for decompiled)
 # --juliet-helpers   force-include juliet_helpers.h stubs (rarely needed)
 
 set -uo pipefail
 
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <experiment_dir> [--common-headers] [--juliet-helpers] [--no-juliet-support]" >&2
+    echo "Usage: $0 <experiment_dir> [--manifest PATH] [--juliet-helpers]" >&2
     exit 1
 fi
 
@@ -48,7 +46,6 @@ if [[ ! -f "$MANIFEST" ]]; then
     MANIFEST="$JULIET_DIR/manifest_bin_subset_2_O0_stripped.json"
 fi
 
-USE_COMMON=OFF
 USE_HELPERS=OFF
 USE_JULIET_SUPPORT=OFF
 MANIFEST_OVERRIDE=""
@@ -61,9 +58,7 @@ fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --manifest)           MANIFEST_OVERRIDE="$2"; shift 2 ;;
-        --common-headers)     USE_COMMON=ON;          shift ;;
         --juliet-helpers)     USE_HELPERS=ON;         shift ;;
-        --no-juliet-support)  USE_JULIET_SUPPORT=OFF; shift ;;
         *) echo "Unknown arg: $1" >&2; exit 1 ;;
     esac
 done
@@ -79,13 +74,11 @@ fi
 
 echo "=== Analyzing $EXP_DIR ==="
 echo "    MANIFEST=$MANIFEST"
-echo "    USE_COMMON_HEADERS=$USE_COMMON"
 echo "    USE_JULIET_HELPERS=$USE_HELPERS"
 echo "    USE_JULIET_SUPPORT=$USE_JULIET_SUPPORT"
 cd "$EXP_DIR"
 
 ln -sf "$SHARED_DIR/CMakeLists.txt"   .
-ln -sf "$SHARED_DIR/common_headers.h" .
 ln -sf "$SHARED_DIR/juliet_helpers.h" .
 
 rm -rf build db codeql_results.sarif eval.json
@@ -100,7 +93,6 @@ echo "--- CMake configure ---"
 cmake -S . -B build \
     -DSOURCE_DIR="$EXP_DIR/src" \
     -DSHARED_DIR="$EXP_DIR" \
-    -DUSE_COMMON_HEADERS=$USE_COMMON \
     -DUSE_JULIET_HELPERS=$USE_HELPERS \
     ${JULIET_SUPPORT_ARG:+"$JULIET_SUPPORT_ARG"} \
     2>&1 | tee build/configure.log

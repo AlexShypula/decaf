@@ -45,13 +45,12 @@ CFG="$REPO_ROOT/configs/decaf_batch_juliet_ceiling_O2_funceval.yaml"
 
 # Per-function conditions to populate, in (name, populator-args) form.
 # Each name -> "$EXP/<name>/src/". Paper-headline conditions: ghidra +
-# the 3 reranking strategies (vanilla / byte_dist / logprob), all with
-# system headers stripped to match the published table.
+# the 3 reranking strategies (vanilla / byte_dist / logprob).
 declare -a CONDS=(
     "ghidra_per_function|ghidra"
-    "neural_no_headers_byte_dist_per_function|neural --method byte_dist --no-system-headers"
-    "neural_no_headers_logprob_per_function|neural --method logprob  --no-system-headers"
-    "neural_no_headers_vanilla_per_function|neural --method vanilla  --no-system-headers"
+    "neural_no_headers_byte_dist_per_function|neural --method byte_dist"
+    "neural_no_headers_logprob_per_function|neural --method logprob"
+    "neural_no_headers_vanilla_per_function|neural --method vanilla"
 )
 
 # ── batch-pipeline stages (GPU) ─────────────────────────────────────────────
