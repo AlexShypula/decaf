@@ -34,4 +34,5 @@ Restored unchanged from the original checkout (R1(c)): `scripts/merged_test_set_
 - `ae/paper_cells.csv`: paper value and source file for each table cell (R5).
 - `ae/CAMERA_READY_FIXES.md`: paper cells off by rounding and other corrections for the camera-ready version (CR).
 - `ae/run_juliet.sh`: one-command reproduction of Table V (Juliet CodeQL F1/P/R) from the shipped per-function inputs; about 8.5 min on 16 cores (X2).
+- `ae/explorer/`: results browser (`browse_server.py`, `index_results.py`) and live demo (`live.py`, local vLLM or a hosted OpenAI-compatible endpoint via `--backend-url`, key from `REMOTE_ENDPOINT_API_KEY`); data root via `--data-root`/`DECAF_DATA_ROOT`; prompts verified byte-identical to the stored ones (1000/1000) (U1U2).
 - `ae/CHANGES.md`: this file.
