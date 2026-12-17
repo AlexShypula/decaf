@@ -15,3 +15,4 @@ verification_strategy: vanilla
 stop_if_equiv_asm: false
 max_samples: 32
 top_k: 32
+early_return_on_exact: false

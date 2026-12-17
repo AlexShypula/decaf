@@ -17,7 +17,6 @@ from transformers import AutoTokenizer
 
 
 from src.utils.prompt import asm_diff_prompt
-from vllm import LLM
 
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -49,6 +48,9 @@ class SearchConfig:
     generations_column: str = "generations"
     logprob_lp_alpha: float = 0.6
     resummarize_results: bool = False
+    early_return_on_exact: bool = True  # vanilla: return only the first sample with asm distance 0; false ranks all samples (was eval_rerank_comprehensive.py)
+    count_object_exact_match_as_correct: bool = False  # false: correct = io_correct (paper); true: io_correct or object_exact_match
+    verifier_remote_endpoint: Optional[str] = None  # added for artifact evaluation: Runpod worker-vllm endpoint URL (https://api.runpod.ai/v2/<ID>); unset = local vLLM
     
     
     def __post_init__(self) -> None:
@@ -78,18 +80,28 @@ class ClassifierVerifier:
         self.devices = cfg.verifier_devices
         self.asm_prompt_format = cfg.asm_prompt_format
         assert self.asm_prompt_format in ["basic_asm_diff", "basic_asm_no_diff"], f"Invalid asm prompt format, got {self.asm_prompt_format} but expected 'basic_asm_diff' or 'basic_asm_no_diff'"
-        os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(self.devices)
         self.max_prompt_tokens = 4000
         self.prompt_tokenizer = AutoTokenizer.from_pretrained(
             self.tokenizer_path, trust_remote_code=True
         )
         self._devnull = open(os.devnull, "w", encoding="utf-8")
         atexit.register(self._devnull.close)
-        self.llm = LLM(model=self.model_path, 
+        self.load_model()
+
+    def load_model(self):
+        from vllm import LLM  # imported here so byte-dist and log-prob reranking run without vllm
+        os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(self.devices)
+        self.llm = LLM(model=self.model_path,
                        tokenizer=self.tokenizer_path, 
                        enforce_eager=True, 
                        tensor_parallel_size=len(self.devices),
                        runner="pooling")
+
+    def _classify(self, prompts):
+        # returns the class probabilities of each prompt
+        with self._suppress_vllm_output():
+            outputs = self.llm.classify(prompts)
+        return [output.outputs.probs for output in outputs]
         
     def make_prompt(self, reference_asm, generated_asm, split):
         assert split in {"synthetic", "real"}, f"Invalid split '{split}'. Expected 'synthetic' or 'real'."
@@ -129,9 +141,7 @@ class ClassifierVerifier:
     
     def predict_batch(self, reference_asm_list, generated_asm_list, split):
         prompts = [self.make_prompt(reference_asm, generated_asm, split) for reference_asm, generated_asm in zip(reference_asm_list, generated_asm_list)]
-        with self._suppress_vllm_output():
-            outputs = self.llm.classify(prompts)
-        positive_probs = [output.outputs.probs[1] for output in outputs]
+        positive_probs = [probs[1] for probs in self._classify(prompts)]
         return positive_probs
     
     def predict_pairwise_matrix(self, generated_asm_list, split, reverse=True): 
@@ -147,9 +157,7 @@ class ClassifierVerifier:
                     prompts.append((j, i, prompt))
         
         _prompts = [prompt for _, _, prompt in prompts]
-        with self._suppress_vllm_output():
-            outputs = self.llm.classify(_prompts)
-        probs = [output.outputs.probs[1] for output in outputs]
+        probs = [probs[1] for probs in self._classify(_prompts)]
         mtx = np.zeros((len(generated_asm_list), len(generated_asm_list)))
         for (i, j, prompt), prob in zip(prompts, probs):
             mtx[i, j] = prob
@@ -161,7 +169,32 @@ class ClassifierVerifier:
         for i in range(len(generated_asm_list)):
             mtx[i, i] = 1.0
         return mtx
-    
+
+
+class ClassifierVerifierRemoteEndpoint(ClassifierVerifier):
+    # Added for artifact evaluation: send classification to a hosted Runpod worker-vllm endpoint
+    # (started with RUNNER=pooling) so no local GPU is needed. Key from env REMOTE_ENDPOINT_API_KEY.
+    def load_model(self):
+        import requests
+        self.session = requests.Session()
+        self.session.headers["Authorization"] = "Bearer " + os.environ["REMOTE_ENDPOINT_API_KEY"]
+        self.endpoint = self.cfg.verifier_remote_endpoint.rstrip("/")
+
+    def _classify(self, prompts):
+        import time
+        job = {"input": {"route": "/classify", "body": {"input": prompts}}}
+        resp = self.session.post(self.endpoint + "/runsync", json=job, timeout=600).json()
+        # a cold worker can take minutes; runsync then returns the job id and we poll
+        while resp.get("status") in ("IN_QUEUE", "IN_PROGRESS"):
+            time.sleep(5)
+            resp = self.session.get(self.endpoint + "/status/" + resp["id"], timeout=600).json()
+        if resp.get("status") != "COMPLETED":
+            raise RuntimeError(f"Remote classify failed: {resp}")
+        output = resp["output"]
+        if isinstance(output, list):  # the worker's handler yields its result
+            output = output[0]
+        return [d["probs"] for d in sorted(output["data"], key=lambda d: d["index"])]
+
 
 def logprob_lp_rerank(cumulative_logprob: float, token_length: int, alpha: float = 0.6):     
     lp = np.power((5 + token_length), alpha) / np.power(6, alpha)
@@ -269,7 +302,7 @@ def process_row_vanilla_verification(row, verifier: ClassifierVerifier, cfg: Sea
         for index, result in verification_scores.items()
         if not result["is_ambiguous"]
     }
-    if clear_results:
+    if cfg.early_return_on_exact and clear_results:
         sorted_clear = sorted(
             clear_results.items(),
             key=lambda item: item[1]["verification_score"],
@@ -414,7 +447,7 @@ def process_row_logprob_lp_rerank(row, verifier: ClassifierVerifier, cfg: Search
 #             break
 #     return is_correct
 
-def check_best_of_n_results(results_dict: dict, indices: list, exact_match_field: str = None, stripped_exact_match_field: str = None):
+def check_best_of_n_results(results_dict: dict, indices: list, exact_match_field: str = None, stripped_exact_match_field: str = None, count_object_exact_match_as_correct: bool = False):
     is_correct = False 
     c_dist = float('inf')
     runtime_ok = False 
@@ -429,12 +462,12 @@ def check_best_of_n_results(results_dict: dict, indices: list, exact_match_field
     
     for index in indices:
         result = results_dict[index]
-        # object_exact_match implies io_correct — apply the same override here
+        # optional (off by default, the paper counts io_correct only): object_exact_match implies io_correct — apply the same override here
         # so that already-evaluated results on disk benefit without re-running
         # the evaluator (reloc_exact_match is intentionally excluded because it
         # requires correct symbol-name alignment, which we can't assume for
         # stripped binaries).
-        sample_correct = result["io_correct"] or result.get("object_exact_match", False)
+        sample_correct = result["io_correct"] or (count_object_exact_match_as_correct and result.get("object_exact_match", False))
         is_correct |= sample_correct
         c_dist = min(c_dist, result["c_dist"])
         runtime_ok |= not result["run_failed"] and not result["compilation_failed"]
@@ -491,7 +524,8 @@ def main(args: SearchConfig):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     ## make verifier pipe, this is the re-ranker 
-    verifier = ClassifierVerifier(args) if args.verification_strategy not in ["asm_dist", "logprob_lp"] else None
+    verifier_class = ClassifierVerifierRemoteEndpoint if args.verifier_remote_endpoint else ClassifierVerifier
+    verifier = verifier_class(args) if args.verification_strategy not in ["asm_dist", "logprob_lp"] else None
     n_total = 0 
     max_k = args.top_k
     
@@ -534,7 +568,8 @@ def main(args: SearchConfig):
             is_correct, c_dist, runtime_ok, compile_ok, io_percentage, reloc_exact_match, stripped_reloc_exact_match = check_best_of_n_results(
                 row["results"], indices[:n], 
                 exact_match_field=args.exact_match_field,
-                stripped_exact_match_field=args.stripped_exact_match_field
+                stripped_exact_match_field=args.stripped_exact_match_field,
+                count_object_exact_match_as_correct=args.count_object_exact_match_as_correct
             )
             best_of_n_correct[n] += is_correct
             best_of_n_c_distinct[n].append(c_dist)
