@@ -1,0 +1,13 @@
+# keep the reviewer image to tracked code; scratch work, run outputs and caches stay out
+scratch/
+ae_runs/
+**/__pycache__/
+.extract_err_*
+ae/docker/smoke_data/expected_first2.json
+ae/docker/smoke_data/gen_1.3b_stripped_synth_O0_first2.jsonl
+ae/explorer/LIVE.md
+ae/explorer/live_forward.py
+ae/explorer/browse.log
+ae/explorer/logs/
+ae/subset_configs/runpod/
+.dotenv
