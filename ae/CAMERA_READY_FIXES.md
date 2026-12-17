@@ -42,5 +42,14 @@ The first eight cells are `within_rounding` in `make_tables.py`: the stored valu
    | Edit | 46.9 | 41.6 |
    | Comp | 70.3 | 76.6 |
 
-   Details: `scratch/ae/r1_followup/A_decaf13b_unstripped_synthO0.md`. Four more evaluations behind paper cells also lost candidates (no empty rows): 6.7B stripped Real-O2 (19,040 of 32,000 kept), 1.3B stripped Real-O2 (29,431), 1.3B stripped Real-O0 (31,266), 6.7B stripped Real-O0 (30,858). Their paper values match the stored files, but N=1, best-of-32 and rerank there used the surviving candidates only. Decided: all four are being re-evaluated in full (all 32,000 candidates each, new output directories, the stored files are kept), and the paper will report the updated numbers, with a note that we found some inconsistencies and updated the results.
+   Details: `scratch/ae/r1_followup/A_decaf13b_unstripped_synthO0.md`. Four more evaluations behind paper cells also lost candidates (no empty rows): 6.7B stripped Real-O2 (19,040 of 32,000 kept), 1.3B stripped Real-O2 (29,431), 1.3B stripped Real-O0 (31,266), 6.7B stripped Real-O0 (30,858). Their paper values match the stored files, but N=1, best-of-32 and rerank there used the surviving candidates only. Decided: the paper reports updated numbers for these four, with a note that we found some inconsistencies and updated the results. The complete numbers come from the 2026-11-19 fill (`detailed_results_filled.jsonl` next to each stored file: the April rows with every missing candidate evaluated with the same `evaluation_config.yaml`, 32,000 candidates each, 0 evaluation errors). Tables IV and VII, stripped rows, N=1 (`scratch/ae/drop_filled_metrics.py`):
+
+   | Row | Column | Acc | BM | Edit | Comp |
+   |---|---|---|---|---|---|
+   | Decaf-1.3B | Real-O0 | 47.6 -> 47.7 | 17.8 -> 17.5 | 59.2 -> 59.2 | 89.7 -> 89.7 |
+   | Decaf-1.3B | Real-O2 | 37.8 -> 38.4 | 25.4 -> 25.2 | 62.9 -> 62.8 | 87.1 -> 87.6 |
+   | Decaf-6.7B | Real-O0 | 54.9 -> 56.0 | 21.0 -> 21.1 | 57.7 -> 57.7 | 91.3 -> 91.8 |
+   | Decaf-6.7B | Real-O2 | 35.8 -> 42.5 | 29.3 -> 30.8 | 61.2 -> 61.0 | 91.1 -> 92.5 |
+
+   No bold or underline is in these rows, and none of the new values passes a marked cell. With the update, Decaf-6.7B is above Decaf-1.3B on stripped Real-O2 Acc (42.5 vs 38.4; the paper had 35.8 vs 37.8). Caveat: in the April 6.7B Real-O2 eval, 704 kept candidates are byte-exact but failed I/O; the fill did not re-score them, so 6.7B Real-O2 Acc may still be slightly low. A full re-evaluation of all four (every candidate, new output directories) is running as a cross-check.
 4. **Juliet build flags.** The paper says the Juliet binaries were built with `-O2 -fno-inline`. The Juliet `CMakeLists.txt` has `add_compile_options(-O0)` active and the `-O2 -fno-inline` line commented out, and the binaries have -O0 code shape (frame pointer set up in every function, locals stored and reloaded, no inlining). Fix the text to -O0, or rebuild at -O2 and rerun.
