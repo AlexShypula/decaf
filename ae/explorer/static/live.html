@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decaf live decompilation</title>
+<style>
+:root {
+  --bg: #fbfbfa; --panel: #ffffff; --ink: #15181c; --muted: #5d646b; --rule: #e1e4e6;
+  --accent: #0b5d63; --accent-soft: #0b5d6314; --pass: #1d7a3a; --fail: #b42318; --warn: #8a5a00;
+  --pass-soft: #1d7a3a14; --fail-soft: #b4231812; --warn-soft: #8a5a0014;
+  --code-bg: #f4f5f4; --kw: #7a3e9d; --ty: #0b5d63; --str: #8a5a00; --num: #9a4a12; --com: #7b8389; --pp: #5d646b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1416; --panel: #141b1e; --ink: #e5ebec; --muted: #93a2a5; --rule: #243139;
+    --accent: #5fc3c9; --accent-soft: #5fc3c91f; --pass: #5cc47e; --fail: #f07a6e; --warn: #e8b350;
+    --pass-soft: #5cc47e1a; --fail-soft: #f07a6e1a; --warn-soft: #e8b3501a;
+    --code-bg: #10181b; --kw: #c79bea; --ty: #5fc3c9; --str: #e8b350; --num: #f0a36e; --com: #6f8084; --pp: #93a2a5;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--sans); }
+a { color: var(--accent); }
+button, select, input { font: inherit; color: inherit; }
+nav { display: flex; align-items: center; gap: 18px; padding: 8px 16px; border-bottom: 1px solid var(--rule); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+nav .brand { font-weight: 650; letter-spacing: .01em; }
+nav .brand span { color: var(--muted); font-weight: 400; }
+nav .links a { text-decoration: none; color: var(--muted); padding: 3px 8px; border-radius: 4px; }
+nav .links a.here { color: var(--accent); background: var(--accent-soft); }
+nav .status { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; gap: 12px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; background: var(--muted); }
+.dot.up { background: var(--pass); } .dot.down { background: var(--fail); }
+main { padding: 12px 16px 40px; max-width: 1800px; margin: 0 auto; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+.field { display: flex; flex-direction: column; gap: 3px; }
+.field > label, .field > .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; cursor: pointer; border-right: 1px solid var(--rule); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.picker { position: relative; }
+.picker input { width: 330px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 5px; background: var(--bg); }
+.picker .list { position: absolute; top: 100%; left: 0; width: 520px; max-height: 360px; overflow: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; margin-top: 2px; z-index: 10; box-shadow: 0 6px 24px #0002; display: none; }
+.picker .list.open { display: block; }
+.picker .item { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; padding: 4px 8px; cursor: pointer; border-bottom: 1px solid var(--rule); }
+.picker .item:hover, .picker .item.hl { background: var(--accent-soft); }
+.picker .item .id { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.picker .item .nm { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .item .pt { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .item .meta { color: var(--muted); font-size: 11px; text-align: right; }
+.btn { border: 1px solid var(--rule); background: var(--panel); padding: 4px 12px; border-radius: 5px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; padding: 5px 18px; }
+.btn.primary:disabled { opacity: .5; cursor: default; }
+.params { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-left: auto; align-self: center; }
+
+details.src { margin-top: 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+details.src > summary { padding: 7px 12px; cursor: pointer; color: var(--muted); user-select: none; }
+details.src > summary b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+.twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--rule); }
+.twocol > div { min-width: 0; }
+.twocol > div + div { border-left: 1px solid var(--rule); }
+.panehead { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+.tabs { display: inline-flex; gap: 2px; }
+.tabs button { border: 0; background: transparent; padding: 2px 8px; border-radius: 4px; cursor: pointer; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+pre.code { margin: 0; padding: 8px 10px; font: 12px/1.45 var(--mono); background: var(--code-bg); overflow: auto; white-space: pre; tab-size: 4; }
+.twocol pre.code { max-height: 340px; }
+.k { color: var(--kw); } .t { color: var(--ty); } .s { color: var(--str); } .n { color: var(--num); } .c { color: var(--com); font-style: italic; } .p { color: var(--pp); }
+
+.summary { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; padding: 8px 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; min-height: 38px; }
+.summary .stat { display: flex; gap: 6px; align-items: baseline; }
+.summary .stat .v { font-family: var(--mono); font-weight: 600; }
+.summary .stat .l { color: var(--muted); font-size: 12px; }
+.summary .verdict { padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 12px; }
+.verdict.pass { color: var(--pass); background: var(--pass-soft); } .verdict.fail { color: var(--fail); background: var(--fail-soft); } .verdict.warn { color: var(--warn); background: var(--warn-soft); }
+.timeline { flex-basis: 100%; display: flex; gap: 14px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.msg { color: var(--muted); }
+.msg.err { color: var(--fail); }
+
+.grid { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; display: flex; flex-direction: column; min-width: 0; cursor: pointer; position: relative; }
+.tile:hover { border-color: var(--muted); }
+.tile.pick { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.tile.expanded { grid-column: 1 / -1; cursor: default; }
+.tile .head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--rule); font-size: 12px; }
+.tile .head .idx { font-family: var(--mono); font-weight: 650; }
+.tile .head .rank { font-family: var(--mono); font-size: 11px; padding: 0 5px; border-radius: 3px; background: var(--rule); color: var(--ink); display: none; }
+.tile .head .rank.on { display: inline-block; }
+.tile.pick .head .rank { background: var(--accent); color: var(--bg); }
+.tile .head .pickbadge { display: none; font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: .04em; }
+.tile.pick .head .pickbadge { display: inline; }
+.tile .head .tps { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.strip { display: flex; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.chip { font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--rule); color: var(--muted); white-space: nowrap; font-family: var(--mono); }
+.chip.active { color: var(--accent); border-color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.chip.pass { color: var(--pass); border-color: transparent; background: var(--pass-soft); }
+.chip.fail { color: var(--fail); border-color: transparent; background: var(--fail-soft); }
+.chip.warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
+@keyframes pulse { 50% { opacity: .55; } }
+.tile pre.code { height: 230px; flex: 1; font-size: 11.5px; }
+.tile.expanded pre.code { height: auto; max-height: 520px; }
+.tile .detail { display: none; border-top: 1px solid var(--rule); }
+.tile.expanded .detail { display: block; }
+.tile.expanded > pre.code { display: none; }
+.detail .panehead { justify-content: space-between; }
+.detail pre.code { max-height: 560px !important; height: auto !important; }
+.diff .add { background: var(--pass-soft); color: var(--pass); display: block; }
+.diff .del { background: var(--fail-soft); color: var(--fail); display: block; }
+.diff .ctx { display: block; }
+.diff .gut { color: var(--muted); user-select: none; display: inline-block; width: 1.4em; }
+.close { border: 0; background: transparent; cursor: pointer; color: var(--muted); }
+.empty { color: var(--muted); padding: 40px; text-align: center; border: 1px dashed var(--rule); border-radius: 6px; grid-column: 1 / -1; }
+@media (prefers-reduced-motion: reduce) { .chip.active { animation: none; } }
+@media (max-width: 900px) { .twocol { grid-template-columns: 1fr; } .twocol > div + div { border-left: 0; border-top: 1px solid var(--rule); } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand">Decaf <span>live decompilation</span></div>
+  <div class="links"><a id="browseLink" href="index.html">Browse stored results</a><a class="here" href="live.html">Live run</a></div>
+  <div class="status" id="status"></div>
+</nav>
+<main>
+  <div class="controls">
+    <div class="field"><span class="lbl">Model</span><div class="seg" data-key="model"><button data-v="1.3b">Decaf-1.3B</button><button data-v="6.7b">Decaf-6.7B</button></div></div>
+    <div class="field"><span class="lbl">Split</span><div class="seg" data-key="split"><button data-v="synth">Synth</button><button data-v="real">Real</button></div></div>
+    <div class="field"><span class="lbl">Binary</span><div class="seg" data-key="setting"><button data-v="stripped">Stripped</button><button data-v="unstripped">Unstripped</button></div></div>
+    <div class="field"><span class="lbl">Opt</span><div class="seg" data-key="opt"><button data-v="O0">-O0</button><button data-v="O2">-O2</button></div></div>
+    <div class="field picker"><label for="fnSearch">Function</label>
+      <div style="display:flex;gap:6px"><input id="fnSearch" type="search" placeholder="search name or path, or #id" autocomplete="off"><button class="btn" id="randomBtn" title="random function with Ghidra output for this setting">Random</button></div>
+      <div class="list" id="fnList" role="listbox"></div>
+    </div>
+    <div class="field"><span class="lbl">Candidates</span><div class="seg" data-key="n"><button data-v="8">8</button><button data-v="32">32</button></div></div>
+    <button class="btn primary" id="runBtn">Run</button>
+    <div class="params" id="params"></div>
+  </div>
+
+  <details class="src" id="srcBox" open>
+    <summary>Function <b id="fnTitle">none selected</b> <span id="fnMeta"></span></summary>
+    <div class="twocol">
+      <div><div class="panehead">Original source (reference)</div><pre class="code" id="origCode"></pre></div>
+      <div><div class="panehead"><div class="tabs" id="inTabs" role="tablist">
+        <button data-t="ghidra" aria-selected="true">Ghidra input</button><button data-t="prompt">Prompt sent</button><button data-t="hexrays">Hex-Rays</button></div></div>
+        <pre class="code" id="inCode"></pre></div>
+    </div>
+  </details>
+
+  <div class="summary" id="summary"><span class="msg">Pick a function and press Run. Candidates stream in parallel, then each is compiled, run on the I/O tests and scored by byte distance; the lowest byte distance is the pick.</span></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const state = { model: "1.3b", split: "synth", setting: "stripped", opt: "O0", n: "8", fn: null };
+let functions = [], fnInfo = null, run = null, es = null, prompt = "", refAsm = "", config = null;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- C highlighting ----------
+const KW = new Set("if else for while do switch case default break continue return goto sizeof typedef struct union enum static extern const volatile register inline restrict".split(" "));
+const TY = new Set("void char short int long float double signed unsigned bool _Bool size_t uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t uintptr_t intptr_t FILE undefined undefined1 undefined2 undefined4 undefined8 byte uint ulong ushort uchar dword qword word code".split(" "));
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const TOK = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(^[ \t]*#[^\n]*)|\b(0x[0-9a-fA-F]+[uUlL]*|\d+\.?\d*(?:[eE][-+]?\d+)?[uUlLfF]*)\b|\b([A-Za-z_]\w*)\b/gm;
+function hl(src) {
+  let out = "", last = 0, m;
+  TOK.lastIndex = 0;
+  while ((m = TOK.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const t = esc(m[0]);
+    if (m[1]) out += `<span class="c">${t}</span>`;
+    else if (m[2]) out += `<span class="s">${t}</span>`;
+    else if (m[3]) out += `<span class="p">${t}</span>`;
+    else if (m[4]) out += `<span class="n">${t}</span>`;
+    else if (KW.has(m[5])) out += `<span class="k">${t}</span>`;
+    else if (TY.has(m[5])) out += `<span class="t">${t}</span>`;
+    else out += t;
+    last = TOK.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+
+// ---------- line diff (LCS) ----------
+function diffLines(a, b) {
+  const A = a.split("\n").map(s => s.replace(/\s+$/, "")), B = b.split("\n").map(s => s.replace(/\s+$/, ""));
+  const n = A.length, m = B.length;
+  if (n * m > 4e6) return null;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push([" ", A[i]]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) out.push(["-", A[i++]]);
+    else out.push(["+", B[j++]]);
+  }
+  while (i < n) out.push(["-", A[i++]]);
+  while (j < m) out.push(["+", B[j++]]);
+  return out;
+}
+function renderDiff(a, b, labelA, labelB) {
+  const d = diffLines(a, b);
+  if (!d) return esc("(too large to diff)");
+  const same = d.filter(x => x[0] === " ").length;
+  let head = `<span class="c">--- ${esc(labelA)}\n+++ ${esc(labelB)}   (${same} shared lines, ${d.filter(x => x[0] === "-").length} removed, ${d.filter(x => x[0] === "+").length} added)</span>\n`;
+  return head + d.map(([k, s]) => `<span class="${k === "+" ? "add" : k === "-" ? "del" : "ctx"}"><span class="gut">${k === " " ? "" : k}</span>${esc(s)}</span>`).join("");
+}
+const sourcePart = t => { const k = t.indexOf("// Source\n"); return k >= 0 ? t.slice(k + 10) : t; };
+
+// ---------- controls ----------
+function syncSegs() {
+  document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-pressed", String(state[seg.dataset.key] === b.dataset.v))));
+}
+document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const key = seg.dataset.key, prev = state[key];
+  state[key] = b.dataset.v; syncSegs(); saveHash();
+  if (key === "split" && prev !== state.split) { state.fn = null; loadFunctions(); }
+  else if (key === "setting" || key === "opt") { loadFunction(); renderList(); }
+}));
+function saveHash() {
+  const h = new URLSearchParams({ model: state.model, split: state.split, setting: state.setting, opt: state.opt, n: state.n });
+  if (state.fn != null) h.set("fn", state.fn);
+  history.replaceState(null, "", "#" + h.toString());
+}
+function loadHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  for (const k of ["model", "split", "setting", "opt", "n"]) if (h.get(k)) state[k] = h.get(k);
+  if (h.get("fn")) state.fn = +h.get("fn");
+}
+const settingKey = () => `${state.setting}-${state.opt}`;
+
+async function loadFunctions() {
+  functions = await (await fetch(`/api/functions?split=${state.split}`)).json();
+  if (state.fn == null || !functions[state.fn]) pickRandom(); else loadFunction();
+  renderList();
+}
+function filtered() {
+  const q = $("#fnSearch").value.trim().toLowerCase();
+  if (q.startsWith("#") && /^#\d+$/.test(q)) return functions.filter(f => f.id === +q.slice(1));
+  return functions.filter(f => !q || f.fname.toLowerCase().includes(q) || (f.path || "").toLowerCase().includes(q));
+}
+let hlIndex = 0;
+function renderList() {
+  const items = filtered().slice(0, 300), sk = settingKey();
+  $("#fnList").innerHTML = items.map((f, k) => `<div class="item${k === hlIndex ? " hl" : ""}" data-id="${f.id}" role="option">
+    <span class="id">#${f.id}</span><span><div class="nm">${esc(f.fname)}</div><div class="pt">${esc(f.path || "")}</div></span>
+    <span class="meta">${f.n_lines} lines · ${f.n_tests ?? "?"} tests${f.has.includes(sk) ? "" : "<br><span style='color:var(--warn)'>no " + sk + " input</span>"}</span></div>`).join("")
+    || `<div class="item"><span></span><span class="pt">no match</span><span></span></div>`;
+}
+$("#fnSearch").addEventListener("focus", () => { $("#fnList").classList.add("open"); renderList(); });
+$("#fnSearch").addEventListener("input", () => { hlIndex = 0; $("#fnList").classList.add("open"); renderList(); });
+$("#fnSearch").addEventListener("keydown", e => {
+  const items = filtered().slice(0, 300);
+  if (e.key === "ArrowDown") { hlIndex = Math.min(hlIndex + 1, items.length - 1); renderList(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { hlIndex = Math.max(hlIndex - 1, 0); renderList(); e.preventDefault(); }
+  else if (e.key === "Enter" && items[hlIndex]) { choose(items[hlIndex].id); }
+  else if (e.key === "Escape") $("#fnList").classList.remove("open");
+});
+$("#fnList").addEventListener("mousedown", e => { const it = e.target.closest(".item[data-id]"); if (it) choose(+it.dataset.id); });
+document.addEventListener("click", e => { if (!e.target.closest(".picker")) $("#fnList").classList.remove("open"); });
+function choose(id) { state.fn = id; $("#fnList").classList.remove("open"); $("#fnSearch").value = ""; hlIndex = 0; saveHash(); loadFunction(); }
+function pickRandom() {
+  const sk = settingKey(), ok = functions.filter(f => f.has.includes(sk));
+  const pool = ok.length ? ok : functions;
+  choose(pool[Math.floor(Math.random() * pool.length)].id);
+}
+$("#randomBtn").addEventListener("click", pickRandom);
+
+let inTab = "ghidra";
+$("#inTabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; inTab = b.dataset.t; renderInput(); });
+function renderInput() {
+  $("#inTabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.t === inTab)));
+  let t = "";
+  if (!fnInfo) t = "";
+  else if (inTab === "ghidra") t = fnInfo.ghidra_source ? hl((fnInfo.ghidra_header || "").trim() + "\n\n" + fnInfo.ghidra_source.trim()) : esc(`(no ${settingKey()} Ghidra output for this function)`);
+  else if (inTab === "prompt") t = prompt ? esc(prompt) : esc("(the exact prompt appears here when a run starts)");
+  else t = fnInfo.hexrays ? hl(fnInfo.hexrays) : esc("(no Hex-Rays output stored)");
+  $("#inCode").innerHTML = t;
+}
+async function loadFunction() {
+  if (state.fn == null) return;
+  const q = `split=${state.split}&fn_id=${state.fn}&setting=${state.setting}&opt=${state.opt}`;
+  fnInfo = await (await fetch(`/api/function?${q}`)).json();
+  prompt = "";
+  $("#fnTitle").textContent = `#${state.fn} ${fnInfo.fname}`;
+  $("#fnMeta").textContent = ` · ${fnInfo.path || ""} · ${fnInfo.n_tests ?? "?"} I/O tests`;
+  $("#origCode").innerHTML = hl(fnInfo.source);
+  renderInput();
+}
+
+// ---------- tiles ----------
+let tiles = [];
+const CHIPS = ["gen", "compile", "io", "dist"];
+function makeTiles(n) {
+  const g = $("#grid"); g.innerHTML = ""; tiles = [];
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement("div");
+    el.className = "tile"; el.dataset.i = i;
+    el.innerHTML = `<div class="head"><span class="idx">#${i}</span><span class="rank"></span><span class="pickbadge">PICK</span><span class="tps"></span></div>
+      <div class="strip">${CHIPS.map(c => `<span class="chip" data-c="${c}"></span>`).join("")}</div>
+      <pre class="code"></pre>
+      <div class="detail"><div class="panehead"><div class="tabs"><button data-t="diff" aria-selected="true">Diff vs original</button><button data-t="cand">Candidate</button><button data-t="asm">Asm diff vs reference</button><button data-t="err">Compiler output</button></div><button class="close" title="collapse">collapse ✕</button></div><pre class="code dpre"></pre></div>`;
+    g.appendChild(el);
+    const t = { i, el, text: "", ntok: 0, t0: null, dirty: false, done: false, final: null, compile: null, io: null, dist: null, asm: "", tab: "diff" };
+    tiles.push(t);
+    setChip(t, "gen", "active", "generating");
+    setChip(t, "compile", "", "compile");
+    setChip(t, "io", "", "I/O");
+    setChip(t, "dist", "", "byte dist");
+    el.addEventListener("click", e => {
+      if (e.target.closest(".close")) { el.classList.remove("expanded"); e.stopPropagation(); return; }
+      const tb = e.target.closest(".detail .tabs button");
+      if (tb) { t.tab = tb.dataset.t; renderDetail(t); return; }
+      if (!el.classList.contains("expanded")) { el.classList.add("expanded"); renderDetail(t); el.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" }); }
+    });
+  }
+}
+function setChip(t, c, cls, label) {
+  const ch = t.el.querySelector(`.chip[data-c="${c}"]`);
+  ch.className = "chip" + (cls ? " " + cls : ""); ch.textContent = label;
+}
+function renderDetail(t) {
+  t.el.querySelectorAll(".detail .tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.t === t.tab)));
+  const pre = t.el.querySelector(".dpre"), text = t.final ?? t.text;
+  if (t.tab === "diff") pre.innerHTML = fnInfo ? renderDiff(fnInfo.source, sourcePart(text), "original source", `candidate #${t.i} (// Source part)`) : "";
+  else if (t.tab === "cand") pre.innerHTML = hl(text);
+  else if (t.tab === "asm") pre.innerHTML = t.asm || refAsm ? renderDiff(refAsm, t.asm || "", "reference disassembly", `candidate #${t.i} disassembly`) : esc(t.compile === false ? "(did not compile)" : "(waiting for evaluation)");
+  else pre.textContent = t.compile == null ? "(waiting for evaluation)" : (t.stderr || "(no compiler output)");
+}
+function frame() {
+  for (const t of tiles) if (t.dirty) {
+    t.dirty = false;
+    const pre = t.el.querySelector(":scope > pre.code");
+    const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+    pre.innerHTML = hl(t.final ?? t.text);
+    if (stick) pre.scrollTop = pre.scrollHeight;
+    if (!t.done && t.t0) {
+      const dt = (performance.now() - t.t0) / 1000;
+      t.el.querySelector(".tps").textContent = `${t.ntok} tok · ${dt > 0.2 ? (t.ntok / dt).toFixed(0) : "–"} tok/s`;
+      setChip(t, "gen", "active", `generating ${t.ntok}`);
+    }
+    if (t.el.classList.contains("expanded")) renderDetail(t);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- run ----------
+const counts = () => ({
+  gen: tiles.filter(t => t.done).length, compiled: tiles.filter(t => t.compile === true).length,
+  evald: tiles.filter(t => t.compile !== null).length, io: tiles.filter(t => t.io === true).length,
+});
+let runStart = 0, ttft = null, summaryData = null, rerankData = null;
+function renderSummary() {
+  const s = $("#summary"), n = tiles.length, c = counts();
+  if (!run) return;
+  let h = `<div class="stat"><span class="v">${c.gen}/${n}</span><span class="l">generated</span></div>
+    <div class="stat"><span class="v">${c.evald}/${n}</span><span class="l">evaluated</span></div>
+    <div class="stat"><span class="v">${c.compiled}/${c.evald || 0}</span><span class="l">compile</span></div>
+    <div class="stat"><span class="v">${c.io}/${c.evald || 0}</span><span class="l">pass I/O</span></div>`;
+  if (ttft != null) h += `<div class="stat"><span class="v">${ttft.toFixed(2)} s</span><span class="l">first token</span></div>`;
+  if (summaryData) {
+    const S = summaryData, T = S.timings;
+    h += `<span class="verdict ${S.any_io ? "pass" : "fail"}">any candidate passes: ${S.any_io ? "yes" : "no"} (${S.n_io}/${S.n})</span>
+      <span class="verdict ${S.pick_io ? "pass" : "fail"}">byte-dist pick #${rerankData.pick} passes: ${S.pick_io ? "yes" : "no"}</span>
+      <span class="verdict ${S.pick_bytematch ? "pass" : "warn"}">pick byte-identical: ${S.pick_bytematch ? "yes" : "no"}</span>
+      <div class="timeline">prompt ${T.prompt_s}s · first token ${T.ttft_s}s · generation done ${T.gen_end_s}s · evaluation done ${T.eval_end_s}s · rerank ${(T.rerank_s * 1000).toFixed(0)}ms · total ${T.total_s}s</div>`;
+  } else {
+    h += `<span class="msg">${c.gen < n ? "generating" : "evaluating"} · ${((performance.now() - runStart) / 1000).toFixed(1)} s</span>`;
+  }
+  s.innerHTML = h;
+}
+setInterval(() => { if (run && !summaryData) renderSummary(); }, 250);
+
+$("#runBtn").addEventListener("click", startRun);
+async function startRun() {
+  if (state.fn == null) return;
+  if (es) es.close();
+  const body = { model: state.model, split: state.split, setting: state.setting, opt: state.opt, fn_id: state.fn, n: +state.n };
+  $("#runBtn").disabled = true;
+  summaryData = rerankData = null; ttft = null; refAsm = ""; prompt = "";
+  makeTiles(body.n);
+  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  run = await r.json();
+  if (run.error) { $("#summary").innerHTML = `<span class="msg err">${esc(run.error)}</span>`; $("#runBtn").disabled = false; return; }
+  runStart = performance.now();
+  renderSummary();
+  es = new EventSource(`/api/stream/${run.run_id}`);
+  const on = (k, f) => es.addEventListener(k, e => f(JSON.parse(e.data)));
+  on("prompt", d => { prompt = d.text; renderInput(); $("#params").textContent = `T=${d.temperature} · top_p=${d.top_p} · max_tokens=${d.max_tokens} · n=${d.n} · no stop sequences`; });
+  on("token", d => {
+    const t = tiles[d.i];
+    if (ttft == null) ttft = (performance.now() - runStart) / 1000;
+    if (!t.t0) t.t0 = performance.now();
+    t.text += d.delta; t.ntok = d.n_tokens; t.dirty = true;
+  });
+  on("done_gen", d => {
+    const t = tiles[d.i];
+    t.final = d.text; t.ntok = d.n_tokens; t.done = true; t.dirty = true;
+    t.el.querySelector(".tps").textContent = `${d.n_tokens} tok · ${d.tok_per_s ?? "–"} tok/s`;
+    setChip(t, "gen", d.finish_reason === "stop" ? "pass" : "warn", d.finish_reason === "stop" ? `generated ${d.n_tokens}` : `hit max_tokens`);
+    setChip(t, "compile", "active", "compiling");
+    renderSummary();
+  });
+  on("compile", d => {
+    const t = tiles[d.i];
+    t.compile = d.ok; t.stderr = d.stderr_tail;
+    setChip(t, "compile", d.ok ? "pass" : "fail", d.ok ? "compiles" : "compile error");
+    setChip(t, "io", d.ok ? "active" : "fail", d.ok ? "testing" : "I/O skipped");
+    if (!d.ok) setChip(t, "dist", "fail", "no binary");
+    renderSummary();
+  });
+  on("io", d => {
+    const t = tiles[d.i];
+    t.io = d.pass;
+    if (t.compile) {
+      const lbl = d.run_failed && !d.pass ? `run failed ${d.passed ?? "?"}/${d.total}` : `I/O ${d.passed ?? "?"}/${d.total}`;
+      setChip(t, "io", d.pass ? "pass" : "fail", (d.pass ? "pass " : "fail ") + lbl);
+      setChip(t, "dist", "active", "scoring");
+    }
+    renderSummary();
+  });
+  on("ref_asm", d => { refAsm = d.text; });
+  on("bytedist", d => {
+    const t = tiles[d.i];
+    t.dist = d.score; t.asm = d.gen_asm;
+    if (d.score != null) setChip(t, "dist", d.exact ? "pass" : "", d.exact ? "byte-exact 0.000" : `byte dist ${d.score.toFixed(3)}`);
+    else setChip(t, "dist", "fail", "byte dist n/a");
+    if (t.el.classList.contains("expanded")) renderDetail(t);
+  });
+  on("rerank", d => { rerankData = d; applyRerank(d); });
+  on("summary", d => { summaryData = d; renderSummary(); });
+  on("error", d => { $("#summary").innerHTML = `<span class="msg err">error: ${esc(d.message)}</span>`; });
+  on("end", () => { es.close(); $("#runBtn").disabled = false; });
+  es.onerror = () => { if (es.readyState === 2) $("#runBtn").disabled = false; };
+}
+
+function applyRerank(d) {
+  const g = $("#grid");
+  const first = new Map(tiles.map(t => [t.i, t.el.getBoundingClientRect()]));
+  d.order.forEach((i, rank) => {
+    const t = tiles[i];
+    const r = t.el.querySelector(".rank"); r.textContent = `rank ${rank + 1}`; r.classList.add("on");
+    t.el.classList.toggle("pick", i === d.pick);
+    g.appendChild(t.el);
+  });
+  if (reduceMotion) return;
+  for (const t of tiles) {
+    const a = first.get(t.i), b = t.el.getBoundingClientRect();
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (!dx && !dy) continue;
+    t.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+      { duration: 650, easing: "cubic-bezier(.2,.7,.2,1)", delay: Math.min(d.order.indexOf(t.i) * 18, 400) });
+  }
+}
+
+// ---------- boot ----------
+async function boot() {
+  loadHash(); syncSegs();
+  try {
+    config = await (await fetch("/api/config")).json();
+    $("#browseLink").href = config.browse_url;
+    // offer only the models this server has a backend for
+    document.querySelectorAll('.seg[data-key="model"] button').forEach(b => { b.hidden = !(b.dataset.v in config.models); });
+    if (!(state.model in config.models)) { state.model = Object.keys(config.models)[0]; syncSegs(); }
+    $("#status").innerHTML = Object.entries(config.models).map(([m, v]) => config.remote
+      ? `<span title="${esc(v.path)}"><span class="dot up"></span>Decaf-${m.toUpperCase()} via hosted endpoint (first run after idle: several minutes of cold start)</span>`
+      : `<span title="${esc(v.path)}"><span class="dot ${config.up[m] ? "up" : "down"}"></span>Decaf-${m.toUpperCase()} ${config.up[m] ? "ready" : "offline"}</span>`).join("");
+    $("#params").textContent = `T=${config.temperature} · top_p=${config.top_p} · no stop sequences`;
+  } catch (e) { $("#status").textContent = "backend unreachable"; }
+  await loadFunctions();
+  $("#grid").innerHTML = `<div class="empty">Candidates appear here.</div>`;
+}
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decaf results explorer</title>
+<style>
+:root {
+  --bg: #fbfbfa; --panel: #ffffff; --ink: #15181c; --muted: #5d646b; --rule: #e1e4e6;
+  --accent: #0b5d63; --pass: #1d7a3a; --fail: #b42318; --warn: #8a5a00;
+  --accent-bg: color-mix(in srgb, var(--accent) 9%, transparent);
+  --pass-bg: color-mix(in srgb, var(--pass) 10%, transparent);
+  --fail-bg: color-mix(in srgb, var(--fail) 9%, transparent);
+  --warn-bg: color-mix(in srgb, var(--warn) 11%, transparent);
+  --code-bg: #f4f5f4;
+  --tok-kw: #7a2e8e; --tok-ty: #0b5d63; --tok-str: #8a5a00; --tok-num: #a23b0b; --tok-cm: #7b8288; --tok-pp: #5b4fb0; --tok-fn: #1f5fa8;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1416; --panel: #131a1d; --ink: #e5ebec; --muted: #93a2a5; --rule: #243139;
+    --accent: #5fc3c9; --pass: #5cc47e; --fail: #f07a6e; --warn: #e8b350; --code-bg: #111719;
+    --tok-kw: #d39be0; --tok-ty: #5fc3c9; --tok-str: #e8b350; --tok-num: #f0a37a; --tok-cm: #6f7f83; --tok-pp: #a99cf0; --tok-fn: #8cb8ef;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: grid; grid-template-rows: auto auto 1fr; overflow: hidden; }
+button, select, input { font: inherit; color: inherit; }
+select, input[type=search] { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 3px 6px; }
+select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+
+/* top bar */
+header.top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.brand { font-weight: 650; letter-spacing: .01em; }
+.brand small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+nav.tabs-top a { color: var(--muted); text-decoration: none; padding: 3px 8px; border-radius: 4px; }
+nav.tabs-top a.on { color: var(--ink); background: var(--accent-bg); }
+nav.tabs-top a:hover { color: var(--ink); }
+.sel { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sel label { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.sel label select { color: var(--ink); }
+.spacer { flex: 1; }
+.kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--muted); }
+button.link { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 4px; }
+button.link:hover { color: var(--ink); }
+
+/* summary strip */
+.summary { display: flex; gap: 0; padding: 0 14px; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.mcard { flex: 0 0 auto; padding: 7px 14px 7px 12px; border-left: 1px solid var(--rule); cursor: pointer; border-bottom: 2px solid transparent; }
+.mcard:first-child { border-left: 0; padding-left: 0; }
+.mcard.on { border-bottom-color: var(--accent); }
+.mcard .mlabel { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mcard.on .mlabel { color: var(--accent); }
+.mcard .nums { display: grid; grid-template-columns: repeat(4, 62px); column-gap: 6px; margin-top: 2px; }
+.mcard .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.mcard .v { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mcard .p { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mcard .p.off { color: var(--warn); }
+
+/* layout */
+.body { display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
+aside { border-right: 1px solid var(--rule); display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.filters { padding: 10px; display: grid; gap: 6px; border-bottom: 1px solid var(--rule); }
+.filters input, .filters select { width: 100%; }
+.filters .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.count { font-size: 11.5px; color: var(--muted); }
+.flist { overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.fitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 4px 10px; cursor: pointer; border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent); align-items: center; }
+.fitem:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.fitem.on { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+.fitem .fn { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fitem .sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fitem .st { display: flex; gap: 3px; }
+
+/* status chips: text always present, color only reinforces */
+.chip { display: inline-block; font-size: 10.5px; line-height: 15px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--rule); white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip.pass { color: var(--pass); border-color: color-mix(in srgb, var(--pass) 40%, transparent); background: var(--pass-bg); }
+.chip.fail { color: var(--fail); border-color: color-mix(in srgb, var(--fail) 40%, transparent); background: var(--fail-bg); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); }
+.chip.acc { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-bg); }
+
+main { overflow-y: auto; min-height: 0; padding: 12px 16px 40px; }
+.fhead { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.fhead h1 { font: 600 16px/1.3 var(--mono); margin: 0; }
+.fhead .path { font-size: 12px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+.mrow { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; }
+.mrow .mo { display: inline-flex; gap: 4px; align-items: center; font-size: 11.5px; padding: 2px 6px; border: 1px solid var(--rule); border-radius: 4px; }
+.mrow .mo b { font-weight: 600; }
+.mrow .mo.on { border-color: var(--accent); }
+
+h2.sec { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+h2.sec .r { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* candidate tiles */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+.tile { border: 1px solid var(--rule); border-radius: 5px; padding: 5px 7px; cursor: pointer; background: var(--panel); position: relative; }
+.tile:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--rule)); }
+.tile.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
+.tile.pick { box-shadow: inset 0 3px 0 var(--accent); }
+.tile .t1 { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.tile .idx { font: 600 12px var(--mono); margin-right: 2px; }
+.tile .pk { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--accent); letter-spacing: .04em; }
+.tile .t2 { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 3px; display: flex; gap: 2px 9px; flex-wrap: wrap; }
+.tile .t2 span { white-space: nowrap; }
+.tile .t2 b { color: var(--ink); font-weight: 500; }
+.tile .t3 { font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* view tabs */
+.vtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rule); margin-top: 14px; align-items: end; flex-wrap: wrap; }
+.vtabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px; cursor: pointer; color: var(--muted); }
+.vtabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.vtabs .opts { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; flex-wrap: wrap; }
+.vtabs .opts label { display: inline-flex; gap: 4px; align-items: center; }
+
+.panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 8px; margin-top: 8px; }
+.pane { border: 1px solid var(--rule); border-radius: 5px; background: var(--code-bg); min-width: 0; display: flex; flex-direction: column; }
+.pane.wide { grid-column: 1 / -1; }
+.pane .ph { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--rule); background: var(--panel); border-radius: 5px 5px 0 0; font-size: 12px; flex-wrap: wrap; }
+.pane .ph b { font-weight: 600; }
+.pane .ph select { font-size: 11.5px; padding: 1px 4px; }
+.pane .ph .r { margin-left: auto; color: var(--muted); font-size: 11px; }
+.code { font: 12px/1.5 var(--mono); overflow: auto; max-height: 70vh; padding: 4px 0; tab-size: 4; counter-reset: ln; }
+.code .l { white-space: pre; padding: 0 10px 0 0; min-height: 18px; }
+.code .l::before { counter-increment: ln; content: counter(ln); display: inline-block; width: 3.2em; padding-right: .8em; text-align: right; color: var(--muted); opacity: .55; user-select: none; }
+.code.wrap .l { white-space: pre-wrap; word-break: break-all; padding-left: 4em; text-indent: -4em; }
+.empty { padding: 14px; color: var(--muted); font-style: italic; }
+table.diff { border-collapse: collapse; width: 100%; font: 12px/1.5 var(--mono); table-layout: fixed; }
+table.diff td { padding: 0 8px 0 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+table.diff td.n { width: 3.6em; text-align: right; color: var(--muted); opacity: .55; user-select: none; padding-right: .7em; }
+table.diff td.mk { width: 1.3em; color: var(--muted); user-select: none; padding: 0; text-align: center; }
+table.diff tr.del td.a, table.diff tr.chg td.a { background: var(--fail-bg); }
+table.diff tr.ins td.b, table.diff tr.chg td.b { background: var(--pass-bg); }
+table.diff td.sep { width: 1px; background: var(--rule); padding: 0; }
+.diffwrap { overflow: auto; max-height: 72vh; padding: 4px 0; }
+.legend { font-size: 11px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+
+.tok-kw { color: var(--tok-kw); } .tok-ty { color: var(--tok-ty); } .tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); } .tok-cm { color: var(--tok-cm); font-style: italic; } .tok-pp { color: var(--tok-pp); } .tok-fn { color: var(--tok-fn); }
+
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0; font-size: 12px; }
+dl.kv dt { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+dl.kv dd { margin: 0; font-family: var(--mono); font-size: 11.5px; word-break: break-all; font-variant-numeric: tabular-nums; }
+pre.block { font: 12px/1.45 var(--mono); background: var(--code-bg); border: 1px solid var(--rule); border-radius: 5px; padding: 8px 10px; overflow: auto; max-height: 50vh; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+
+.overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); display: none; align-items: center; justify-content: center; z-index: 10; }
+.overlay.on { display: flex; }
+.overlay .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 20px; max-width: 560px; box-shadow: 0 10px 30px rgba(0,0,0,.15); }
+.overlay table td { padding: 2px 10px 2px 0; vertical-align: top; }
+.loading { color: var(--muted); padding: 30px; }
+.err { color: var(--fail); padding: 20px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Decaf <small>results explorer</small></div>
+  <nav class="tabs-top"><a class="on" href="./">Browse stored results</a><a id="liveLink" href="#" title="Live generation page (separate server)">Live generation</a></nav>
+  <div class="sel">
+    <label>Model <select id="sModel"></select></label>
+    <label>Setting <select id="sSetting"></select></label>
+    <label>Split <select id="sSplit"></select></label>
+    <label id="lPool">Pool <select id="sPool"></select></label>
+    <label>Method <select id="sMethod"></select></label>
+  </div>
+  <div class="spacer"></div>
+  <button class="link" id="helpBtn" title="Keyboard shortcuts">Keys <span class="kbd">?</span></button>
+</header>
+<div class="summary" id="summary"></div>
+<div class="body">
+  <aside>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search function name or row index  ( / )">
+      <select id="filter" title="Filters are relative to the selected method">
+        <option value="all">All functions</option>
+        <option value="wrong_oracle_right">Pick wrong, oracle right</option>
+        <option value="pick_right">Pick I/O pass</option>
+        <option value="pick_wrong">Pick I/O fail</option>
+        <option value="pick_bm">Pick byte-exact</option>
+        <option value="any_bm">Any candidate byte-exact</option>
+        <option value="pick_bm_io_fail">Pick byte-exact but I/O fail</option>
+        <option value="none_compile">No candidate compiles</option>
+        <option value="oracle_fail">No candidate passes I/O</option>
+        <option value="pick_ce">Pick does not compile</option>
+        <option value="hexrays">Has Hex-Rays output</option>
+      </select>
+      <div class="row2">
+        <select id="sort">
+          <option value="row">Sort: file order</option>
+          <option value="name">Sort: name</option>
+          <option value="npass_asc">Sort: fewest I/O pass</option>
+          <option value="npass_desc">Sort: most I/O pass</option>
+          <option value="edit_desc">Sort: pick edit dist, high</option>
+          <option value="edit_asc">Sort: pick edit dist, low</option>
+          <option value="len_desc">Sort: source length</option>
+        </select>
+        <div class="count" id="count" style="align-self:center"></div>
+      </div>
+    </div>
+    <div class="flist" id="flist"></div>
+  </aside>
+  <main id="main"><div class="loading">Loading index...</div></main>
+</div>
+<div class="overlay" id="help"><div class="card">
+  <div style="font-weight:600;margin-bottom:8px">Keyboard</div>
+  <table>
+    <tr><td><span class="kbd">j</span> <span class="kbd">k</span></td><td>next / previous function in the filtered list</td></tr>
+    <tr><td><span class="kbd">1</span>-<span class="kbd">9</span></td><td>select the 1st to 9th candidate tile</td></tr>
+    <tr><td><span class="kbd">[</span> <span class="kbd">]</span></td><td>previous / next candidate</td></tr>
+    <tr><td><span class="kbd">p</span></td><td>select the selected method's pick</td></tr>
+    <tr><td><span class="kbd">d</span></td><td>toggle diff (candidate vs original source)</td></tr>
+    <tr><td><span class="kbd">c</span> <span class="kbd">a</span> <span class="kbd">i</span></td><td>code / disassembly / details tab</td></tr>
+    <tr><td><span class="kbd">m</span></td><td>cycle method</td></tr>
+    <tr><td><span class="kbd">/</span></td><td>search</td></tr>
+  </table>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">Summary numbers follow scripts/make_tables.py: N=1 and Oracle use the first N candidates by index (compute_best_of_n_stats); rerankers use reranked_indices[0] with io_correct only. Edit = mean c_dist x 100 (lower is better). Grey "paper" values come from ae/paper_cells.csv.</p>
+</div></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = (x, d = 1) => (x === null || x === undefined || Number.isNaN(x)) ? "–" : Number(x).toFixed(d);
+const S = { views: [], view: null, rows: [], list: [], fidPos: new Map(), method: "n1", fid: null, rec: null, cand: null,
+  tab: "code", diff: false, ws: false, wrap: false, panes: {src: true, ghidra: true, hexrays: true, cand: true},
+  ghidraSrc: null, hexSrc: null, refAsm: null, candAsm: null, asmBytes: false, cache: new Map(), reqSeq: 0 };
+
+// ---------- fetch ----------
+async function api(path) {
+  const r = await fetch(path);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ---------- method helpers ----------
+function bmIdx() { return S.view && S.view.bm_field === "reloc_exact_match" ? 3 : 2; }
+// returns {io, comp, bm, cd, key} for a function-list row under method m
+function outcome(row, m) {
+  const b = bmIdx();
+  if (m === "n1") { const x = row.n1; return {io: x[0], comp: x[1], bm: x[b], cd: x[4], key: null}; }
+  if (m === "oracle") { const x = row.orc; return {io: x[0], comp: x[1], bm: x[b], cd: x[4], key: null}; }
+  const p = row.picks && row.picks[m];
+  if (!p) return null;
+  return {key: p[0], io: p[1], comp: p[2], bm: p[b + 1], cd: p[5]};
+}
+function methodById(id) { return S.view.methods.find((m) => m.id === id); }
+function abbr(m) {
+  if (m.id === "n1") return "N1";
+  if (m.id === "oracle") return "OR";
+  const base = m.label.startsWith("Byte Dist") ? "BD" : m.label.startsWith("Log Prob") ? "LP" : m.label.startsWith("Decaf ReRanker") ? "RR" : m.label.slice(0, 2).toUpperCase();
+  const tag = (m.label.match(/\[(.*)\]/) || [])[1];
+  return tag ? base + "·" + tag.replace("stripped_rerank", "s").replace("comprehensive_v2", "v2") : base;
+}
+
+// ---------- selectors ----------
+function uniq(a) { return [...new Set(a)]; }
+function fillSel(el, vals, cur, labels) {
+  el.innerHTML = vals.map((v) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(labels ? labels[v] : v)}</option>`).join("");
+  if (!vals.includes(cur) && vals.length) el.value = vals[0];
+  return el.value;
+}
+function syncSelectors(pref) {
+  const V = S.views;
+  const model = fillSel($("sModel"), uniq(V.map((v) => v.model)), pref.model);
+  const vs1 = V.filter((v) => v.model === model);
+  const setting = fillSel($("sSetting"), uniq(vs1.map((v) => v.setting)), pref.setting);
+  const vs2 = vs1.filter((v) => v.setting === setting);
+  const split = fillSel($("sSplit"), uniq(vs2.map((v) => v.split)), pref.split);
+  const vs3 = vs2.filter((v) => v.split === split);
+  const pools = uniq(vs3.map((v) => v.pool));
+  // prefer the N=32 pool when the caller did not ask for one
+  const pool = fillSel($("sPool"), pools, pref.pool || (pools.includes("N=32") ? "N=32" : pools[0]));
+  $("lPool").style.display = pools.length > 1 ? "" : "none";
+  return vs3.find((v) => v.pool === pool);
+}
+function fillMethodSel() {
+  const ms = S.view.methods;
+  if (!ms.find((m) => m.id === S.method)) {
+    // keep the same kind of method across views if possible
+    const prev = S.prevMethodLabel && ms.find((m) => m.label === S.prevMethodLabel);
+    S.method = prev ? prev.id : "n1";
+  }
+  $("sMethod").innerHTML = ms.map((m) => `<option value="${m.id}"${m.id === S.method ? " selected" : ""}>${esc(m.label)}</option>`).join("");
+}
+
+// ---------- summary strip ----------
+function renderSummary() {
+  const keys = ["Acc", "BM", "Comp", "Edit"];
+  $("summary").innerHTML = S.view.methods.map((m) => {
+    const s = m.summary || {};
+    const cells = keys.map((k) => `<div><div class="k">${k}</div><div class="v">${fmt(s[k])}</div>${paperTag(m, k, s[k])}</div>`).join("");
+    const sub = m.kind === "rerank" ? ` <span class="muted" style="font-weight:400">· ${m.matched}/${m.rows} rows</span>` : "";
+    return `<div class="mcard${m.id === S.method ? " on" : ""}" data-m="${m.id}" title="${esc(m.file)}"><div class="mlabel">${esc(m.label)}${sub}</div><div class="nums">${cells}</div></div>`;
+  }).join("");
+  $("summary").querySelectorAll(".mcard").forEach((el) => el.onclick = () => setMethod(el.dataset.m));
+}
+function paperTag(m, k, x) {
+  const p = m.paper && m.paper[k];
+  if (p === undefined || p === null) return `<div class="p">&nbsp;</div>`;
+  const off = x === null || x === undefined || Math.abs(Math.round(x * 100) / 100 - p) > 0.05 + 1e-9;
+  return `<div class="p${off ? " off" : ""}" title="value printed in the paper">paper ${fmt(p)}${off ? " (differs)" : ""}</div>`;
+}
+
+// ---------- function list ----------
+function applyFilter() {
+  const q = $("q").value.trim().toLowerCase();
+  const f = $("filter").value, sort = $("sort").value, m = S.method;
+  let L = S.rows.filter((r) => {
+    if (q && !(r.fname || "").toLowerCase().includes(q) && String(r.row_index) !== q) return false;
+    const o = outcome(r, m);
+    switch (f) {
+      case "wrong_oracle_right": return o && !o.io && r.orc[0];
+      case "pick_right": return o && o.io;
+      case "pick_wrong": return o && !o.io;
+      case "pick_bm": return o && o.bm;
+      case "any_bm": return r.orc[bmIdx()];
+      case "pick_bm_io_fail": return o && o.bm && !o.io;
+      case "none_compile": return !r.orc[1];
+      case "oracle_fail": return !r.orc[0];
+      case "pick_ce": return o && !o.comp;
+      case "hexrays": return r.hexrays;
+    }
+    return true;
+  });
+  const cd = (r) => { const o = outcome(r, m); return o && o.cd !== null ? o.cd : -1; };
+  const cmp = {
+    name: (a, b) => (a.fname || "").localeCompare(b.fname || ""),
+    npass_asc: (a, b) => a.cnt[0] / a.n - b.cnt[0] / b.n,
+    npass_desc: (a, b) => b.cnt[0] / b.n - a.cnt[0] / a.n,
+    edit_desc: (a, b) => cd(b) - cd(a),
+    edit_asc: (a, b) => cd(a) - cd(b),
+    len_desc: (a, b) => b.src_lines - a.src_lines,
+  }[sort];
+  if (cmp) L = L.slice().sort(cmp);
+  S.list = L;
+  S.fidPos = new Map(L.map((r, i) => [r.fid, i]));
+  $("count").textContent = `${L.length} of ${S.rows.length}`;
+  renderList();
+}
+function statusChips(o) {
+  if (!o) return `<span class="chip">no pick</span>`;
+  let h = !o.comp ? `<span class="chip warn">CE</span>` : o.io ? `<span class="chip pass">pass</span>` : `<span class="chip fail">fail</span>`;
+  if (o.bm) h += `<span class="chip acc">BM</span>`;
+  return h;
+}
+function renderList() {
+  const m = S.method;
+  $("flist").innerHTML = S.list.map((r) => {
+    const o = outcome(r, m);
+    return `<div class="fitem${r.fid === S.fid ? " on" : ""}" data-fid="${r.fid}"><div><div class="fn">${esc(r.fname)}</div>` +
+      `<div class="sub">row ${r.row_index} · ${r.cnt[0]}/${r.n} pass · ${r.cnt[1]} comp</div></div><div class="st">${statusChips(o)}</div></div>`;
+  }).join("") || `<div class="empty">No functions match.</div>`;
+}
+$("flist").addEventListener("click", (e) => { const el = e.target.closest(".fitem"); if (el) selectFunction(+el.dataset.fid); });
+
+// ---------- selecting ----------
+async function setView(v, keepFid) {
+  S.view = v;
+  fillMethodSel();
+  renderSummary();
+  $("flist").innerHTML = `<div class="loading">Loading functions...</div>`;
+  const j = await api(`/api/functions?view=${v.id}`);
+  if (S.view !== v) return;
+  const c = j.cols;
+  S.rows = j.rows.map((a) => Object.fromEntries(c.map((k, i) => [k, a[i]])));
+  S.cache.clear();
+  applyFilter();
+  const fid = keepFid !== undefined && keepFid !== null && S.rows[keepFid] ? keepFid : (S.list[0] ? S.list[0].fid : null);
+  if (fid !== null) selectFunction(fid, S.pendingCand); else $("main").innerHTML = `<div class="empty">No functions.</div>`;
+  S.pendingCand = null;
+}
+function setMethod(id) {
+  S.method = id;
+  S.prevMethodLabel = methodById(id).label;
+  $("sMethod").value = id;
+  renderSummary();
+  applyFilter();
+  if (S.fid !== null) selectFunction(S.fid, S.cand, true);
+}
+async function loadRecord(fid) {
+  const key = `${S.view.id}:${fid}:${S.method}`;
+  if (S.cache.has(key)) return S.cache.get(key);
+  const p = api(`/api/function?view=${S.view.id}&fid=${fid}&method=${S.method}`);
+  S.cache.set(key, p);
+  if (S.cache.size > 40) S.cache.delete(S.cache.keys().next().value);
+  p.catch(() => S.cache.delete(key));
+  return p;
+}
+async function selectFunction(fid, cand, keepScroll) {
+  S.fid = fid;
+  document.querySelectorAll(".fitem.on").forEach((el) => el.classList.remove("on"));
+  const el = document.querySelector(`.fitem[data-fid="${fid}"]`);
+  if (el) { el.classList.add("on"); el.scrollIntoView({block: "nearest"}); }
+  const seq = ++S.reqSeq;
+  if (!keepScroll) $("main").innerHTML = `<div class="loading">Loading function...</div>`;
+  let rec;
+  try { rec = await loadRecord(fid); } catch (e) { $("main").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if (seq !== S.reqSeq) return;
+  S.rec = rec;
+  const keys = rec.candidates.map((c) => c.key);
+  S.cand = cand !== undefined && cand !== null && keys.includes(String(cand)) ? String(cand) : pickKey();
+  renderMain(keepScroll);
+  writeHash();
+  // prefetch the next function in the list
+  const pos = S.fidPos.get(fid);
+  if (pos !== undefined && S.list[pos + 1]) setTimeout(() => loadRecord(S.list[pos + 1].fid).catch(() => {}), 150);
+}
+function pickKey(method = S.method) {
+  const r = S.rec; if (!r || !r.candidates.length) return null;
+  if (method === "n1") return r.candidates[0].key;
+  if (method === "oracle") {
+    const ok = r.candidates.slice(0, 32).find((c) => c.io_correct);
+    if (ok) return ok.key;
+    return r.candidates.slice(0, 32).reduce((a, c) => (c.c_dist ?? 9) < (a.c_dist ?? 9) ? c : a).key;
+  }
+  const p = r.picks[method];
+  return p && p.order.length ? String(p.order[0]) : r.candidates[0].key;
+}
+
+// ---------- main view ----------
+function candStatus(c) {
+  const comp = !c.compilation_failed;
+  let h = comp ? `<span class="chip pass">compiles</span>` : `<span class="chip warn" title="${esc(c.error_type || "")}">compile err</span>`;
+  if (comp) h += c.io_correct ? `<span class="chip pass" title="${esc(c.error_type || "")}">I/O pass</span>`
+    : `<span class="chip fail" title="${esc(c.error_type || "")}">${c.run_failed ? "run err" : "I/O fail"}</span>`;
+  const bmf = S.view.bm_field;
+  if (c[bmf]) h += `<span class="chip acc" title="${bmf}">byte-exact</span>`;
+  return h;
+}
+function byteScore(c) {
+  // the dist_field the rerank configs sort by: stripped binaries use the stripped distance; [clang_*] runs use the clang reference
+  const m = methodById(S.method);
+  const tag = (m && (m.label.match(/\[(clang_[^\]]*)\]/) || [])[1]) || "";
+  if (tag) {
+    const ex = (S.rec.rerank_extra && S.rec.rerank_extra.fields[c.key]) || {};
+    const f = `clang_${S.view.setting === "Stripped" || tag.includes("stripped") ? "stripped_" : ""}reloc_norm_dist_${tag.includes("Os") ? "-Os" : "-O2"}`;
+    return {v: ex[f], f};
+  }
+  const f = S.view.setting === "Stripped" ? "reloc_norm_stripped_dist" : "reloc_norm_dist";
+  return {v: c[f], f};
+}
+function rankIn(method, key) {
+  const p = S.rec.picks[method]; if (!p) return null;
+  const i = p.order.indexOf(key); return i < 0 ? null : i + 1;
+}
+function renderTiles() {
+  const r = S.rec;
+  const rr = S.view.methods.filter((m) => m.kind === "rerank");
+  const selPick = pickKey();
+  const vm = rr.find((m) => m.label.startsWith("Decaf ReRanker"));
+  return r.candidates.map((c, i) => {
+    const by = [];
+    if (i === 0) by.push("N1");
+    for (const m of rr) { const p = r.picks[m.id]; if (p && String(p.order[0]) === c.key) by.push(abbr(m)); }
+    const bs = byteScore(c);
+    const vs = vm && r.picks[vm.id] && r.picks[vm.id].vscore[c.key];
+    const selVs = r.picks[S.method] && r.picks[S.method].vscore[c.key];
+    const rank = rankIn(S.method, c.key);
+    const metrics = [`<span>edit <b>${fmt(c.c_dist, 2)}</b></span>`, `<span>byte <b>${fmt(bs.v, 3)}</b></span>`];
+    if (selVs !== undefined && selVs !== null) metrics.push(`<span>rr <b>${fmt(selVs, 3)}</b></span>`);
+    else if (vs !== undefined && vs !== null) metrics.push(`<span>rr <b>${fmt(vs, 3)}</b></span>`);
+    if (c.logprob_lp !== undefined) metrics.push(`<span>lp <b>${fmt(c.logprob_lp, 2)}</b></span>`);
+    return `<div class="tile${c.key === S.cand ? " sel" : ""}${c.key === selPick ? " pick" : ""}" data-k="${c.key}" title="byte score field: ${bs.f}">` +
+      `<div class="t1"><span class="idx">#${c.key}</span>${candStatus(c)}${c.key === selPick ? `<span class="pk">PICK</span>` : ""}</div>` +
+      `<div class="t2">${metrics.join("")}</div>` +
+      `<div class="t3" title="${by.length ? "picked by " + by.join(" ") : ""}">${[rank ? `rank ${rank}` : "", by.length ? "picked by " + by.join(" ") : ""].filter(Boolean).join(" · ") || "&nbsp;"}</div></div>`;
+  }).join("");
+}
+function methodOutcomes() {
+  const r = S.rec;
+  return S.view.methods.map((m) => {
+    const k = pickKey(m.id);
+    const c = r.candidates.find((x) => x.key === k);
+    let st;
+    if (m.id === "oracle") st = r.candidates.slice(0, 32).some((x) => x.io_correct) ? `<span class="chip pass">some pass</span>` : `<span class="chip fail">none pass</span>`;
+    else if (!c || (m.kind === "rerank" && !r.picks[m.id])) st = `<span class="chip">no row</span>`;
+    else st = !c.compilation_failed ? (c.io_correct ? `<span class="chip pass">pass</span>` : `<span class="chip fail">fail</span>`) : `<span class="chip warn">CE</span>`;
+    const pk = m.id === "oracle" ? "" : (c ? `#${c.key}` : "");
+    return `<span class="mo${m.id === S.method ? " on" : ""}" title="${esc(m.label)}"><b>${esc(abbr(m))}</b>${st}<span class="mono muted">${pk}</span></span>`;
+  }).join("");
+}
+function renderMain(keepScroll) {
+  const r = S.rec, v = S.view;
+  const top = $("main").scrollTop;
+  const io = r.index.cnt;
+  $("main").innerHTML =
+    `<div class="fhead"><h1>${esc(r.fname)}</h1><span class="muted">row ${r.row_index} · fid ${r.fid} · ${r.candidates.length} candidate${r.candidates.length === 1 ? "" : "s"} · ${io[0]} I/O pass · ${io[1]} compile</span></div>` +
+    `<div class="path">${esc(r.path || "")}</div>` +
+    `<div class="mrow">${methodOutcomes()}</div>` +
+    `<h2 class="sec">Candidates <span class="r muted">top bar = pick of <b>${esc(methodById(S.method).label)}</b>; click a tile or press 1-9</span></h2>` +
+    `<div class="grid" id="tiles">${renderTiles()}</div>` +
+    `<div class="vtabs"><button data-t="code" class="${S.tab === "code" ? "on" : ""}">Code</button><button data-t="asm" class="${S.tab === "asm" ? "on" : ""}">Disassembly</button><button data-t="info" class="${S.tab === "info" ? "on" : ""}">Details</button>` +
+    `<div class="opts" id="opts"></div></div><div id="tabbody"></div>`;
+  $("tiles").onclick = (e) => { const t = e.target.closest(".tile"); if (t) selectCand(t.dataset.k); };
+  $("main").querySelectorAll(".vtabs button").forEach((b) => b.onclick = () => { S.tab = b.dataset.t; renderMain(true); writeHash(); });
+  renderTab();
+  if (keepScroll) $("main").scrollTop = top;
+}
+function selectCand(k) {
+  S.cand = String(k);
+  document.querySelectorAll("#tiles .tile").forEach((t) => t.classList.toggle("sel", t.dataset.k === S.cand));
+  renderTab();
+  writeHash();
+}
+function cur() { return S.rec.candidates.find((c) => c.key === S.cand) || S.rec.candidates[0]; }
+
+// ---------- tabs ----------
+function opt(id, label, on) { return `<label><input type="checkbox" id="${id}"${on ? " checked" : ""}> ${label}</label>`; }
+function bindOpt(id, fn) { const el = $(id); if (el) el.onchange = () => { fn(el.checked); renderTab(); writeHash(); }; }
+function renderTab() {
+  if (S.tab === "code") renderCode();
+  else if (S.tab === "asm") renderAsm();
+  else renderInfo();
+}
+function ghidraOptions() {
+  const r = S.rec, o = [];
+  if (r.input_data) o.push(["input_data", `model input (${r.input_type || "input_data"})`]);
+  for (const k of ["strip_decompile_-O0", "strip_decompile_-O2", "decompile_-O0", "decompile_-O2"]) if (r[k]) o.push([k, k.replace("_-", " -").replace("strip_decompile", "Ghidra stripped").replace("decompile", "Ghidra")]);
+  return o;
+}
+function hexOptions() { return ["hex-rays_O0", "hex-rays_O2"].filter((k) => S.rec[k]).map((k) => [k, "Hex-Rays " + k.slice(-2)]); }
+function selHTML(id, opts, cur) { return `<select id="${id}">${opts.map(([k, l]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`; }
+function pane(title, ctrl, body, right, wide) {
+  return `<div class="pane${wide ? " wide" : ""}"><div class="ph"><b>${title}</b>${ctrl || ""}<span class="r">${right || ""}</span></div>${body}</div>`;
+}
+function renderCode() {
+  const r = S.rec, c = cur(), P = S.panes;
+  const opt0 = (S.view.split.split("-")[1] || "O0");
+  const gopts = ghidraOptions(), hopts = hexOptions();
+  if (!gopts.find((x) => x[0] === S.ghidraSrc)) S.ghidraSrc = gopts.length ? gopts[0][0] : null;
+  if (!hopts.find((x) => x[0] === S.hexSrc)) S.hexSrc = (hopts.find((x) => x[0].endsWith(opt0)) || hopts[0] || [null])[0];
+  $("opts").innerHTML = opt("oSrc", "source", P.src) + opt("oGh", "Ghidra", P.ghidra) + opt("oHx", "Hex-Rays", P.hexrays) + opt("oCa", "candidate", P.cand) +
+    `<span class="muted">|</span>` + opt("oDiff", "diff vs source <span class='kbd'>d</span>", S.diff) + opt("oWs", "ignore whitespace", S.ws) + opt("oWrap", "wrap", S.wrap);
+  bindOpt("oSrc", (x) => P.src = x); bindOpt("oGh", (x) => P.ghidra = x); bindOpt("oHx", (x) => P.hexrays = x); bindOpt("oCa", (x) => P.cand = x);
+  bindOpt("oDiff", (x) => S.diff = x); bindOpt("oWs", (x) => S.ws = x); bindOpt("oWrap", (x) => S.wrap = x);
+  const src = r.func_def || "";
+  const gen = c ? (c.generated_func || "") : "";
+  const parts = [];
+  if (S.diff) {
+    parts.push(pane("Diff", "", diffTable(src, gen, hlC, S.ws), `original source ⟷ candidate #${c ? c.key : ""} <span class="legend"><span><i style="background:var(--fail-bg)"></i>only in source</span><span><i style="background:var(--pass-bg)"></i>only in candidate</span></span>`, true));
+  } else if (P.src) parts.push(pane("Original source", "", codeBlock(src, hlC), `${lines(src)} lines`));
+  if (P.ghidra) parts.push(pane("Ghidra", gopts.length ? selHTML("gSel", gopts, S.ghidraSrc) : "", S.ghidraSrc ? codeBlock(r[S.ghidraSrc], hlAuto(r[S.ghidraSrc])) : `<div class="empty">No Ghidra output stored for this row.</div>`, S.ghidraSrc ? `${lines(r[S.ghidraSrc])} lines` : ""));
+  if (P.hexrays) parts.push(pane("Hex-Rays", hopts.length ? selHTML("hSel", hopts, S.hexSrc) : "", S.hexSrc ? codeBlock(r[S.hexSrc], hlC) : `<div class="empty">No Hex-Rays output stored for this row.</div>`, ""));
+  if (!S.diff && P.cand) parts.push(pane(`Candidate #${c ? c.key : "–"}`, c ? candStatus(c) : "", c ? codeBlock(gen, hlC) : `<div class="empty">No candidate.</div>`, c ? `edit ${fmt(c.c_dist, 3)}` : ""));
+  $("tabbody").innerHTML = `<div class="panes">${parts.join("")}</div>`;
+  if ($("gSel")) $("gSel").onchange = (e) => { S.ghidraSrc = e.target.value; renderTab(); };
+  if ($("hSel")) $("hSel").onchange = (e) => { S.hexSrc = e.target.value; renderTab(); };
+}
+const lines = (s) => (s || "").split("\n").length;
+function codeBlock(text, hl) {
+  if (text === null || text === undefined || text === "") return `<div class="empty">(empty)</div>`;
+  const st = {};
+  return `<div class="code${S.wrap ? " wrap" : ""}">${String(text).split("\n").map((l) => `<div class="l">${hl(l, st) || " "}</div>`).join("")}</div>`;
+}
+function hlAuto(text) { return /^\s*[0-9a-f]+:\t/m.test(text || "") ? hlAsm : hlC; }
+
+// ---------- asm ----------
+function asmOptions(side) {
+  const r = S.rec, c = cur() || {}, sh = r.shared || {}, o = [];
+  if (side === "ref") {
+    if (sh.stripped_ref_disassembly) o.push(["stripped_ref_disassembly", "reference, stripped binary"]);
+    if (sh.reference_func_asm) o.push(["reference_func_asm", "reference (reference_func_asm)"]);
+    for (const k of ["disassembly_-O0", "disassembly_-O2"]) if (r[k]) o.push([k, "decompile target " + k.slice(-3)]);
+  } else {
+    if (c.stripped_decompiled_object_disassembly) o.push(["stripped_decompiled_object_disassembly", "candidate .o, stripped"]);
+    if (c.decompiled_object_disassembly) o.push(["decompiled_object_disassembly", "candidate .o"]);
+    if (c.generated_func_asm) o.push(["generated_func_asm", "candidate linked (generated_func_asm)"]);
+  }
+  return o;
+}
+function asmText(side, k) { if (!k) return ""; return side === "ref" ? (S.rec.shared[k] ?? S.rec[k]) : cur()[k]; }
+function parseObjdump(text, bytes) {
+  const out = [];
+  for (const raw of (text || "").split("\n")) {
+    if (!raw.trim() || /file format|^Disassembly of section/.test(raw.trim())) continue;
+    let m = raw.match(/^\s*[0-9a-f]+ <(.*)>:\s*$/);
+    if (m) { out.push({t: `<${m[1].replace(/^\.text.*/, ".text")}>:`, raw}); continue; }
+    m = raw.match(/^\s*([0-9a-f]+):\t([0-9a-f ]+?)\s*(?:\t(.*))?$/);
+    if (m) {
+      if (!m[3]) { if (bytes && out.length) out[out.length - 1].b += " " + m[2]; continue; }
+      // drop absolute addresses so the two sides line up: "jmp 1e7a0 <f+0x33>" -> "jmp <f+0x33>"
+      let ins = m[3].replace(/\s+/g, " ").trim().replace(/\b[0-9a-f]+ </g, "<").replace(/\s*#\s*[0-9a-f]+\s*(<[^>]*>)?$/, " # $1").replace(/ # $/, "");
+      out.push({t: ins, b: m[2].trim(), raw});
+      continue;
+    }
+    out.push({t: raw.trim(), raw});
+  }
+  return out.map((x) => bytes && x.b ? `${x.b.padEnd(24)} ${x.t}` : x.t);
+}
+function renderAsm() {
+  const ro = asmOptions("ref"), co = asmOptions("cand");
+  const stripped = S.view.setting === "Stripped";
+  if (!ro.find((x) => x[0] === S.refAsm)) S.refAsm = (ro.find((x) => stripped === x[0].startsWith("stripped")) || ro[0] || [null])[0];
+  if (!co.find((x) => x[0] === S.candAsm)) S.candAsm = (co.find((x) => stripped === x[0].startsWith("stripped")) || co[0] || [null])[0];
+  $("opts").innerHTML = opt("oBytes", "show bytes", S.asmBytes) + opt("oDiff", "diff", S.diff);
+  bindOpt("oBytes", (x) => S.asmBytes = x); bindOpt("oDiff", (x) => S.diff = x);
+  const c = cur();
+  const ctrl = `${ro.length ? selHTML("raSel", ro, S.refAsm) : ""} <span class="muted">vs</span> ${co.length ? selHTML("caSel", co, S.candAsm) : ""}`;
+  let body;
+  const A = asmText("ref", S.refAsm), B = asmText("cand", S.candAsm);
+  if (!A && !B) body = `<div class="empty">No disassembly stored for this row${c && c.compilation_failed ? " (candidate did not compile)" : ""}.</div>`;
+  else {
+    const a = parseObjdump(A, S.asmBytes), b = parseObjdump(B, S.asmBytes);
+    body = S.diff ? diffTable(a, b, hlAsm, false) : `<div class="two" style="padding:0">${asmCol(a, "reference")}${asmCol(b, `candidate #${c.key}`)}</div>`;
+    if (!B) body += `<div class="empty">Candidate disassembly not stored${c && c.compilation_failed ? " (did not compile)" : ""}.</div>`;
+  }
+  const bs = c ? byteScore(c) : {};
+  $("tabbody").innerHTML = `<div class="panes">${pane("Disassembly", ctrl, body, `addresses stripped for alignment · ${bs.f || ""} ${fmt(bs.v, 3)} · ${c && c[S.view.bm_field] ? "byte-exact" : "not byte-exact"}`, true)}</div>`;
+  if ($("raSel")) $("raSel").onchange = (e) => { S.refAsm = e.target.value; renderTab(); };
+  if ($("caSel")) $("caSel").onchange = (e) => { S.candAsm = e.target.value; renderTab(); };
+}
+function asmCol(L, title) {
+  const st = {};
+  return `<div><div class="muted" style="font-size:11px;padding:2px 10px">${esc(title)} · ${L.length} lines</div><div class="code">${L.map((l) => `<div class="l">${hlAsm(l, st) || " "}</div>`).join("")}</div></div>`;
+}
+
+// ---------- diff (LCS, aligned side by side) ----------
+function diffOps(a, b, norm) {
+  const ids = new Map(); const id = (s) => { const k = norm(s); if (!ids.has(k)) ids.set(k, ids.size); return ids.get(k); };
+  const A = a.map(id), B = b.map(id);
+  let p = 0; while (p < A.length && p < B.length && A[p] === B[p]) p++;
+  let s = 0; while (s < A.length - p && s < B.length - p && A[A.length - 1 - s] === B[B.length - 1 - s]) s++;
+  const n = A.length - p - s, m = B.length - p - s, ops = [];
+  for (let i = 0; i < p; i++) ops.push(["=", i, i]);
+  if (n * m > 9e6) { for (let i = 0; i < n; i++) ops.push(["-", p + i, -1]); for (let j = 0; j < m; j++) ops.push(["+", -1, p + j]); }
+  else {
+    const W = m + 1, T = new Uint16Array((n + 1) * W);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+      T[i * W + j] = A[p + i] === B[p + j] ? T[(i + 1) * W + j + 1] + 1 : Math.max(T[(i + 1) * W + j], T[i * W + j + 1]);
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && A[p + i] === B[p + j]) { ops.push(["=", p + i, p + j]); i++; j++; }
+      else if (j < m && (i >= n || T[i * W + j + 1] >= T[(i + 1) * W + j])) { ops.push(["+", -1, p + j]); j++; }
+      else { ops.push(["-", p + i, -1]); i++; }
+    }
+  }
+  for (let i = 0; i < s; i++) ops.push(["=", A.length - s + i, B.length - s + i]);
+  return ops;
+}
+function diffTable(a, b, hl, ws) {
+  if (typeof a === "string") a = a.split("\n");
+  if (typeof b === "string") b = b.split("\n");
+  const norm = ws ? (s) => s.replace(/\s+/g, " ").trim() : (s) => s;
+  const ops = diffOps(a, b, norm);
+  const rows = []; let dels = [], ins = [];
+  const flush = () => { const k = Math.max(dels.length, ins.length); for (let i = 0; i < k; i++) rows.push([dels[i] ?? -1, ins[i] ?? -1, dels[i] !== undefined && ins[i] !== undefined ? "chg" : dels[i] !== undefined ? "del" : "ins"]); dels = []; ins = []; };
+  for (const [op, i, j] of ops) { if (op === "=") { flush(); rows.push([i, j, "eq"]); } else if (op === "-") dels.push(i); else ins.push(j); }
+  flush();
+  const sa = {}, sb = {};
+  let same = 0; for (const r of rows) if (r[2] === "eq") same++;
+  const body = rows.map(([i, j, t]) => `<tr class="${t}"><td class="n">${i >= 0 ? i + 1 : ""}</td><td class="mk">${t === "del" || t === "chg" ? "−" : ""}</td><td class="a">${i >= 0 ? hl(a[i], sa) : ""}</td><td class="sep"></td>` +
+    `<td class="n">${j >= 0 ? j + 1 : ""}</td><td class="mk">${t === "ins" || t === "chg" ? "+" : ""}</td><td class="b">${j >= 0 ? hl(b[j], sb) : ""}</td></tr>`).join("");
+  return `<div class="muted" style="font-size:11px;padding:3px 10px">${same} matching lines · ${rows.length - same} differing rows${ws ? " · whitespace ignored" : ""}</div><div class="diffwrap"><table class="diff"><colgroup><col style="width:3.6em"><col style="width:1.3em"><col><col style="width:1px"><col style="width:3.6em"><col style="width:1.3em"><col></colgroup>${body}</table></div>`;
+}
+
+// ---------- syntax colouring (small hand-rolled tokenisers) ----------
+const C_KW = new Set("if else for while do switch case default break continue return goto sizeof typedef struct union enum static extern const volatile register inline restrict __restrict __inline asm __asm__".split(" "));
+const C_TY = /^(void|char|short|int|long|float|double|signed|unsigned|_Bool|bool|size_t|ssize_t|ptrdiff_t|u?int(8|16|32|64)_t|uintptr_t|intptr_t|FILE|undefined\d*|__int\d+|byte|uchar|ushort|uint|ulong|ulonglong|longlong|code|dword|qword|word|_BYTE|_WORD|_DWORD|_QWORD|_OWORD|BYTE|WORD|DWORD|QWORD)$/;
+const C_RE = /(\/\*.*?(?:\*\/|$)|\/\/.*$)|("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?)|(\b0[xX][0-9a-fA-F]+[uUlL]*\b|\b\d+\.?\d*(?:[eE][+-]?\d+)?[uUlLfF]*\b)|([A-Za-z_]\w*)(?=\s*\()|([A-Za-z_]\w*)/g;
+function hlC(line, st) {
+  let out = "", i = 0;
+  if (st.blk) {
+    const e = line.indexOf("*/");
+    if (e < 0) return `<span class="tok-cm">${esc(line)}</span>`;
+    out += `<span class="tok-cm">${esc(line.slice(0, e + 2))}</span>`; i = e + 2; st.blk = false;
+  }
+  const rest = line.slice(i);
+  if (/^\s*#/.test(rest)) return out + `<span class="tok-pp">${esc(rest)}</span>`;
+  let last = 0; C_RE.lastIndex = 0; let m;
+  while ((m = C_RE.exec(rest))) {
+    out += esc(rest.slice(last, m.index));
+    const t = m[0];
+    if (m[1]) { out += `<span class="tok-cm">${esc(t)}</span>`; if (t.startsWith("/*") && !t.endsWith("*/")) st.blk = true; }
+    else if (m[2]) out += `<span class="tok-str">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="tok-num">${esc(t)}</span>`;
+    else { const w = m[4] || m[5]; out += C_KW.has(w) ? `<span class="tok-kw">${w}</span>` : C_TY.test(w) ? `<span class="tok-ty">${w}</span>` : m[4] ? `<span class="tok-fn">${w}</span>` : w; }
+    last = m.index + t.length;
+  }
+  return out + esc(rest.slice(last));
+}
+const ASM_RE = /(#.*$)|(<[^>]*>)|(%[a-z0-9]+)|(\$?-?0x[0-9a-f]+\b|\$-?\d+\b|\b\d+\b)|(^\s*(?:[0-9a-f]{2} )*\s*[a-z][a-z0-9.]*)/g;
+function hlAsm(line) {
+  let out = "", last = 0, m; ASM_RE.lastIndex = 0;
+  if (/^</.test(line)) return `<span class="tok-fn">${esc(line)}</span>`;
+  while ((m = ASM_RE.exec(line))) {
+    out += esc(line.slice(last, m.index));
+    const t = m[0];
+    if (m[1]) out += `<span class="tok-cm">${esc(t)}</span>`;
+    else if (m[2]) out += `<span class="tok-fn">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="tok-ty">${esc(t)}</span>`;
+    else if (m[4]) out += `<span class="tok-num">${esc(t)}</span>`;
+    else { const mm = t.match(/^(.*?)([a-z][a-z0-9.]*)$/); out += esc(mm[1]).replace(/([0-9a-f]{2})/g, `<span class="muted">$1</span>`) + `<span class="tok-kw">${mm[2]}</span>`; }
+    last = m.index + t.length;
+  }
+  return out + esc(line.slice(last));
+}
+
+// ---------- details tab ----------
+function renderInfo() {
+  const r = S.rec, c = cur() || {};
+  $("opts").innerHTML = "";
+  const scal = Object.entries(c).filter(([k, v]) => v === null || typeof v !== "object" && String(v).length < 80 && k !== "key");
+  const ex = r.rerank_extra && r.rerank_extra.fields[c.key];
+  const picks = S.view.methods.filter((m) => m.kind === "rerank").map((m) => {
+    const p = r.picks[m.id];
+    if (!p) return `<dt>${esc(m.label)}</dt><dd>row not in rerank file</dd>`;
+    return `<dt>${esc(m.label)}</dt><dd>${p.order.map((k, i) => `#${k}${p.vscore[k] !== undefined ? ` (${fmt(p.vscore[k], 3)})` : ""}`).join("  ")}</dd>`;
+  }).join("");
+  const errs = [c.compilation_errors, c.compile_and_link_errors, c.runtime_errors].filter(Boolean).join("\n\n");
+  const gen = r.generations && r.generations[+c.key];
+  $("tabbody").innerHTML = `<div class="two" style="margin-top:10px">
+    <div><h2 class="sec">Candidate #${esc(c.key)} fields</h2><dl class="kv">${scal.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === "number" ? +v.toFixed(6) : v)}</dd>`).join("")}
+      ${ex ? Object.entries(ex).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${fmt(v, 6)} <span class="muted">(rerank file)</span></dd>`).join("") : ""}</dl>
+      <h2 class="sec">Reranker orderings (top-k as stored; score in brackets)</h2><dl class="kv">${picks || "<dd>none</dd>"}</dl></div>
+    <div><h2 class="sec">Compiler / runtime messages</h2>${errs ? `<pre class="block">${esc(errs)}</pre>` : `<div class="muted">none stored</div>`}
+      <h2 class="sec">Raw generation #${esc(c.key)}</h2>${gen ? `<pre class="block">${esc(gen)}</pre>` : `<div class="muted">not stored</div>`}</div>
+  </div>
+  <h2 class="sec">Prompt</h2>${r.prompt ? `<pre class="block">${esc(r.prompt)}</pre>` : `<div class="muted">not stored</div>`}
+  <h2 class="sec">Dependencies</h2><pre class="block">${esc(r.real_deps || r.synth_deps || "")}</pre>
+  <h2 class="sec">Row</h2><dl class="kv"><dt>eval file</dt><dd>${esc(S.view.eval_file)}</dd><dt>row_index</dt><dd>${r.row_index}</dd><dt>opt_level</dt><dd>${esc(r.opt_level || "")}</dd><dt>input_type</dt><dd>${esc(r.input_type || "")}</dd><dt>timestamp</dt><dd>${esc(r.timestamp || "")}</dd><dt>BM field</dt><dd>${esc(S.view.bm_field)}</dd></dl>`;
+}
+
+// ---------- URL state ----------
+function writeHash() {
+  const v = S.view; if (!v) return;
+  const h = new URLSearchParams({m: v.model, s: v.setting, sp: v.split, p: v.pool, me: methodById(S.method).label, f: S.fid ?? "", c: S.cand ?? "", t: S.tab, d: S.diff ? 1 : 0});
+  history.replaceState(null, "", "#" + h.toString());
+}
+function readHash() { return Object.fromEntries(new URLSearchParams(location.hash.slice(1))); }
+
+// ---------- keyboard ----------
+function moveFn(d) {
+  const pos = S.fidPos.get(S.fid);
+  const n = pos === undefined ? 0 : Math.max(0, Math.min(S.list.length - 1, pos + d));
+  if (S.list[n]) selectFunction(S.list[n].fid);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input[type=search], select")) { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === "?") { $("help").classList.toggle("on"); return; }
+  if (k === "Escape") { $("help").classList.remove("on"); return; }
+  if (!S.rec) return;
+  const keys = S.rec.candidates.map((c) => c.key);
+  if (k === "j") moveFn(1);
+  else if (k === "k") moveFn(-1);
+  else if (/^[1-9]$/.test(k) && keys[+k - 1] !== undefined) selectCand(keys[+k - 1]);
+  else if (k === "]" || k === "[") { const i = keys.indexOf(S.cand) + (k === "]" ? 1 : -1); if (keys[i] !== undefined) selectCand(keys[i]); }
+  else if (k === "p") selectCand(pickKey());
+  else if (k === "d") { S.diff = !S.diff; renderTab(); writeHash(); }
+  else if (k === "c" || k === "a" || k === "i") { S.tab = {c: "code", a: "asm", i: "info"}[k]; renderMain(true); writeHash(); }
+  else if (k === "m") { const ms = S.view.methods; setMethod(ms[(ms.findIndex((m) => m.id === S.method) + 1) % ms.length].id); }
+  else if (k === "/") { e.preventDefault(); $("q").focus(); }
+  else return;
+  e.preventDefault();
+});
+$("helpBtn").onclick = () => $("help").classList.toggle("on");
+$("help").onclick = (e) => { if (e.target === $("help")) $("help").classList.remove("on"); };
+
+// ---------- wiring ----------
+function onSelChange() {
+  const v = syncSelectors({model: $("sModel").value, setting: $("sSetting").value, split: $("sSplit").value, pool: $("sPool").value});
+  if (v && v !== S.view) setView(v);
+}
+["sModel", "sSetting", "sSplit", "sPool"].forEach((id) => $(id).onchange = onSelChange);
+$("sMethod").onchange = (e) => setMethod(e.target.value);
+let qTimer; $("q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(applyFilter, 120); };
+$("filter").onchange = applyFilter; $("sort").onchange = applyFilter;
+
+(async function init() {
+  try {
+    const j = await api("/api/views");
+    S.views = j.views;
+    $("liveLink").href = j.live_url;
+    const h = readHash();
+    const def = S.views.find((v) => v.model === "Decaf-22B" && v.setting === "Stripped" && v.split === "Real-O2") || S.views[0];
+    const v = syncSelectors(h.m ? {model: h.m, setting: h.s, split: h.sp, pool: h.p} : {model: def.model, setting: def.setting, split: def.split, pool: def.pool});
+    S.view = v;
+    if (h.me) { const m = v.methods.find((x) => x.label === h.me); if (m) { S.method = m.id; S.prevMethodLabel = m.label; } }
+    if (h.t) S.tab = h.t;
+    S.diff = h.d === "1";
+    S.pendingCand = h.c || null;
+    await setView(v, h.f !== undefined && h.f !== "" ? +h.f : null);
+  } catch (e) { $("main").innerHTML = `<div class="err">Could not load the index: ${esc(e.message)}</div>`; }
+})();
+</script>
+</body>
+</html>
