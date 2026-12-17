@@ -1,0 +1,20 @@
+# Smoke test for scripts/evaluator.py: 2 functions x 6 stored Decaf-1.3B samples from the paper run
+# post_rebuttal_experiments/ours_base_1.3b/stripped/test_synth_O0_32 (rows 0 and 25; see expected.json). Same settings as
+# configs/test_experiments/ours_base_1.3b/eval/stripped/eval_test_synth_O0_32.yaml except paths and n_jobs.
+input_jsonl: "ae/docker/smoke_data/gen.jsonl"
+output_dir: "/tmp/smoke_eval"
+generations_column: "generations"
+data_type: "synthetic"
+compiler_flags: "-O0 -fno-inline -fkeep-static-functions -fno-builtin -lm -pipe"
+limit: null
+start_from: 0
+debug: false
+shuffle: false
+n_jobs: 8
+
+save_filtered_results: false
+exec_use_ref_func_name: true
+add_psyche_c_deps: true
+extract_deps_strategy: "deps_first"
+eval_stripped_bytes: true
+use_exebench_deps: false

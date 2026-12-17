@@ -1,0 +1,63 @@
+{
+ "source": "stored paper run data/exebench_mining/post_rebuttal_experiments/ours_base_1.3b/stripped/test_synth_O0_32: rows 0 and 25, 6 of the 32 samples each (stored_samples), logprobs column dropped",
+ "rows": [
+  {
+   "row": 0,
+   "stored_samples": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "path": "prashrock/C/distributed/election.h",
+   "fname": "boyer_moore_majority_vote",
+   "io_correct": {
+    "0": true,
+    "1": true,
+    "2": true,
+    "3": false,
+    "4": true,
+    "5": false
+   },
+   "reloc_exact_match_stripped": {
+    "0": false,
+    "1": false,
+    "2": false,
+    "3": false,
+    "4": false,
+    "5": false
+   }
+  },
+  {
+   "row": 25,
+   "stored_samples": [
+    0,
+    1,
+    2,
+    10,
+    20,
+    21
+   ],
+   "path": "majioa/ffi/spec/ffi/fixtures/NumberTest.c",
+   "fname": "pack_s16s8u16_s64",
+   "io_correct": {
+    "0": true,
+    "1": true,
+    "2": true,
+    "3": false,
+    "4": false,
+    "5": false
+   },
+   "reloc_exact_match_stripped": {
+    "0": true,
+    "1": true,
+    "2": true,
+    "3": false,
+    "4": false,
+    "5": false
+   }
+  }
+ ]
+}

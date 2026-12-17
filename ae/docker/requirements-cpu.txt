@@ -1,0 +1,48 @@
+# Python packages of the CPU image (ae/docker/Dockerfile.cpu): evaluation (driver.py, evaluator.py),
+# log-prob / byte-dist reranking and remote-endpoint clients, make_tables, Juliet analyze.
+# The vendored idioms package (src/idioms) is installed by the Dockerfile, not here.
+# Versions copied from the dev container's ai_research env (pip freeze, 15 Dec 2026).
+# No vllm, no CUDA torch.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# core evaluation
+datasets==3.2.0
+pandas==2.2.3
+numpy==2.2.6
+joblib==1.4.2
+tqdm==4.67.1
+PyYAML==6.0.3
+python-dotenv==1.2.2
+editdistance==0.8.1
+hexdump2==1.2.2
+tree-sitter==0.23.1
+tree-sitter-c==0.23.1
+tree-sitter-python==0.21.0
+# imported unconditionally at the top of src/utils/byte_dist.py
+# frontmatter==3.0.8 is installed with --no-deps in the Dockerfile: it pins PyYAML==5.1 (no py3.11 wheel); the dev container has the same pip-check conflict.
+gradio==6.13.0
+
+# tokenizer for prompt truncation, HF downloads, remote endpoints
+transformers==4.57.6
+tokenizers==0.22.2
+huggingface_hub==0.36.2
+safetensors==0.7.0
+openai==2.36.0
+httpx==0.28.1
+tiktoken==0.8.0
+pydantic==2.13.3
+requests==2.34.0
+
+# idioms evaluator, imported by scripts/evaluator.py via src/utils/idioms_process.py
+torch==2.10.0+cpu
+peft==0.14.0
+accelerate==1.10.1
+z3-solver==4.16.0.0
+nltk==3.9.1
+Pygments==2.20.0
+codealign @ git+https://github.com/squaresLab/codealign@aba02f98c0c7e1b5f25334f5987d46ed542373a0
+
+# tables / smoke test
+tabulate==0.10.0
+matplotlib==3.10.8
+pytest==9.0.3

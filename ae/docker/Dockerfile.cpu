@@ -1,0 +1,91 @@
+# CPU image for artifact evaluation: evaluation of stored or remotely generated decompilations (compile, I/O tests,
+# byte/asm/C distances), byte-dist / log-prob reranking and remote-endpoint clients, make_tables, Juliet/CodeQL analyze.
+# No GPU, no vLLM. Tool and package versions follow the dev container used for the paper.
+# Build from the repo root (ae/docker/build.sh wraps this):
+#   docker build -f ae/docker/Dockerfile.cpu -t decaf-ae:cpu .
+# Test it offline with ae/docker/smoke.sh.
+# The base must predate the apt snapshot below, else apt refuses to downgrade libc6/gcc-12-base/perl-base.
+# ubuntu:jammy-20260109 (libc6 2.35-0ubuntu3.11, same as the dev container).
+FROM ubuntu:22.04@sha256:c7eb020043d8fc2ae0793fb35a37bff1cf33f156d4d4b12ccc7f3ef8706c38b1
+
+ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 LANG=C.UTF-8
+
+# Freeze the Ubuntu archive at a date when gcc-11 ~22.04.2 and clang-14 1.1 were current.
+ARG UBUNTU_SNAPSHOT=20260204T000000Z
+# snapshot.ubuntu.com redirects to https and the base image has no CA bundle: install it first.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+ && sed -i "s#http://\(archive\|security\).ubuntu.com/ubuntu/#http://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" /etc/apt/sources.list \
+ && apt-get update && apt-get install -y --no-install-recommends \
+      gcc-11=11.4.0-1ubuntu1~22.04.2 g++-11=11.4.0-1ubuntu1~22.04.2 \
+      clang-14=1:14.0.0-1ubuntu1.1 \
+      binutils libc6-dev make cmake git ca-certificates wget curl unzip file jq gnupg \
+      gdb=12.1-0ubuntu1~22.04.2 clang-format-14=1:14.0.0-1ubuntu1.1 \
+ && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-11 100 \
+ && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-11 100 \
+ && update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-11 100 \
+ && ln -sf /usr/lib/llvm-14/bin/clang /usr/bin/clang \
+ && ln -sf /usr/bin/clang-format-14 /usr/bin/clang-format \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# llvm-readobj-19 is used by src/utils/byte_dist.py for reloc-normalised byte distance.
+RUN wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor > /etc/apt/trusted.gpg.d/llvm.gpg \
+ && echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main" > /etc/apt/sources.list.d/llvm.list \
+ && apt-get update && apt-get install -y --no-install-recommends \
+      llvm-19=1:19.1.7~++20250114103320+cd708029e0b2-1~exp1~20250114103432.75 \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# gdb is used by ExebenchEvaluator.get_bytes_by_range (byte dist in evaluate());
+# clang-format by src/utils/c_code_dist.py (silently skipped if absent). Both are in the dev container.
+# Fail the build if the reference compilers drift; byte distance depends on them.
+RUN gcc --version | grep -q ' 11.4.0' && clang --version | grep -q 'version 14.0.0' \
+ && objdump --version | grep -q ' 2.38' && llvm-readobj-19 --version | grep -q '19.1.7' \
+ && gdb --version | head -1 && clang-format --version | grep -q 'version 14.0.0'
+
+# Java 21 (Temurin) and Ghidra 11.3.2 (the build fails if the zip's checksum differs)
+ARG GHIDRA_SHA256=99d45035bdcc3d6627e7b1232b7b379905a9fad76c772c920602e2b5d8b2dac2
+RUN mkdir -p /opt/java && wget -qO- https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.8%2B9/OpenJDK21U-jdk_x64_linux_hotspot_21.0.8_9.tar.gz \
+      | tar -xz -C /opt/java --strip-components=1 \
+ && wget -q -O /tmp/ghidra.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.3.2_build/ghidra_11.3.2_PUBLIC_20250415.zip \
+ && echo "${GHIDRA_SHA256}  /tmp/ghidra.zip" | sha256sum -c - \
+ && unzip -q /tmp/ghidra.zip -d /opt && mv /opt/ghidra_11.3.2_PUBLIC /opt/ghidra && rm /tmp/ghidra.zip
+ENV JAVA_HOME=/opt/java GHIDRA_INSTALL_DIR=/opt/ghidra PATH=/opt/java/bin:$PATH
+
+# CodeQL CLI 2.25.2 + cpp-queries 1.6.0 (the versions recorded in the paper's SARIF files).
+# analyze.sh calls `gh codeql ...`; the shim forwards that to the plain CLI.
+RUN wget -q -O /tmp/codeql.zip https://github.com/github/codeql-cli-binaries/releases/download/v2.25.2/codeql-linux64.zip \
+ && unzip -q /tmp/codeql.zip -d /opt && rm /tmp/codeql.zip \
+ && printf '#!/bin/sh\n[ "$1" = codeql ] && shift\nexec /opt/codeql/codeql "$@"\n' > /usr/local/bin/gh && chmod +x /usr/local/bin/gh
+ENV PATH=/opt/codeql:$PATH
+
+# Python 3.11 (conda-forge via Miniforge, as in the dev container)
+ARG MINIFORGE_VERSION=24.11.3-0
+RUN wget -q -O /tmp/mf.sh https://github.com/conda-forge/miniforge/releases/download/${MINIFORGE_VERSION}/Miniforge3-${MINIFORGE_VERSION}-Linux-x86_64.sh \
+ && bash /tmp/mf.sh -b -p /opt/conda && rm /tmp/mf.sh \
+ && /opt/conda/bin/conda create -y -p /opt/py python=3.11.15 && /opt/conda/bin/conda clean -afy
+ENV PATH=/opt/py/bin:$PATH
+
+ARG USERNAME=decaf
+# WORKDIR would create the repo dir as root; the git clone below runs as $USERNAME and needs to create data/.
+RUN useradd -m -u 1000 -s /bin/bash $USERNAME \
+ && mkdir -p /workspaces/decompile_search && chown $USERNAME:$USERNAME /workspaces/decompile_search
+WORKDIR /workspaces/decompile_search
+
+COPY ae/docker/requirements-cpu.txt /tmp/requirements-cpu.txt
+# frontmatter 3.0.8 declares PyYAML==5.1, which conflicts with PyYAML 6.0.3; install it without deps.
+RUN pip install --no-cache-dir -r /tmp/requirements-cpu.txt \
+ && pip install --no-cache-dir --no-deps frontmatter==3.0.8
+USER $USERNAME
+# CodeQL packs go to ~/.codeql of the runtime user
+RUN codeql pack download codeql/cpp-queries@1.6.0
+
+# Repo at the fixed path (decision 6). Data is bind-mounted per subdirectory, e.g.
+#   -v $DATA/exebench_mining:/workspaces/decompile_search/data/exebench_mining
+# so that the ExeBench harness cloned below is not hidden by a mount over data/.
+COPY --chown=$USERNAME . /workspaces/decompile_search
+RUN git clone -q https://github.com/jordiae/exebench data/exebench \
+ && git -C data/exebench checkout -q 8b47d483c2e39ea40a304fbaac46e41a1a14272f
+
+ENV PYTHONPATH=/workspaces/decompile_search:/workspaces/decompile_search/src/idioms \
+    HF_HOME=/workspaces/decompile_search/data/hf_cache \
+    TMP_ROOT=/tmp/ghidra_projects
+CMD ["/bin/bash"]
