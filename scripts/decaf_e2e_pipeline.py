@@ -838,7 +838,8 @@ def evaluate_single_row(row: Dict[str, Any], cfg: "PipelineConfig") -> Dict[str,
     for gen_idx, gen_text in enumerate(generations):
         idx_result: Dict[str, Any] = {}
         try:
-            evaluator = ExebenchEvaluator(row, save_cache=False)
+            # the Juliet pipeline compiles static candidates in isolation; keep them (ensure_used_attribute)
+            evaluator = ExebenchEvaluator(row, save_cache=False, keep_static_used=True)
 
             # The model outputs "// Deps\n...\n// Source\n..." format.
             # Split to get generated deps and source separately.

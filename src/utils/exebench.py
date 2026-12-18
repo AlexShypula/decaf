@@ -590,12 +590,16 @@ def exebench_dict_to_dict(exebench_dict):
 class ExebenchEvaluator:
     """Evaluator for ExeBench data that handles both synthetic and real data."""
 
-    def __init__(self, exebench_row, cache_root = DEFAULT_CACHE_ROOT, save_cache = True):
+    def __init__(self, exebench_row, cache_root = DEFAULT_CACHE_ROOT, save_cache = True, keep_static_used = False):
         """Initialize the evaluator with an ExeBench row.
 
         Args:
             exebench_row: A row from the ExeBench dataset
+            keep_static_used: add __attribute__((used)) to static candidates before compiling (ensure_used_attribute).
+                Added for the Juliet pipeline (May 2026); the paper's ExeBench runs, including the clang
+                recompilation of Table VIII, ran without it, so it is off by default (artifact evaluation, ae/CHANGES.md).
         """
+        self.keep_static_used = keep_static_used
         self.row = exebench_row
         self.func_def = exebench_row.get("func_def")
         self.func_head_types = exebench_row.get("func_head_types")
@@ -919,7 +923,8 @@ class ExebenchEvaluator:
         """
         
         decompiled_func = no_inline(decompiled_func)
-        decompiled_func = ensure_used_attribute(decompiled_func)
+        if getattr(self, "keep_static_used", False):  # Juliet pipeline only (see __init__)
+            decompiled_func = ensure_used_attribute(decompiled_func)
         decompiled_func = avoid_builtin_conflicts_content(decompiled_func)
         # Select data source
         data_dict = self.synthetic if is_synthetic else self.real
@@ -2659,7 +2664,8 @@ class ExebenchEvaluator:
                                 compiler_flags, compiler_type="gcc", decompiled_deps=None, use_exebench_deps=True, compile_timeout=DEFAULT_COMPILE_TIMEOUT): 
          
         decompiled_func = no_inline(decompiled_func)
-        decompiled_func = ensure_used_attribute(decompiled_func)
+        if getattr(self, "keep_static_used", False):  # Juliet pipeline only (see __init__)
+            decompiled_func = ensure_used_attribute(decompiled_func)
         decompiled_func = avoid_builtin_conflicts_content(decompiled_func)
         # Select data source
         data_dict = self.synthetic if is_synthetic else self.real
