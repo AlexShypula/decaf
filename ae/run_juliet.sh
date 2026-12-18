@@ -55,8 +55,10 @@ fi
 RUN=(nice -n 10 taskset -c "0-$((CPUS - 1))")
 
 CONDS=(ghidra_per_function neural_no_headers_byte_dist_per_function neural_no_headers_logprob_per_function neural_no_headers_vanilla_per_function)
+declare -A NAME=([ghidra_per_function]="Ghidra" [neural_no_headers_byte_dist_per_function]="Byte Dist"
+                 [neural_no_headers_logprob_per_function]="Log Prob" [neural_no_headers_vanilla_per_function]="Decaf ReRanker")
 for c in "${CONDS[@]}"; do
-    d="$OUT/$c"; echo "== $c: populate"
+    d="$OUT/$c"; echo "== ${NAME[$c]}: extracting the functions"
     case "$c" in
         ghidra_per_function)
             "${RUN[@]}" python3 -m scripts.decompeval.populate_per_function_ghidra \
@@ -66,8 +68,10 @@ for c in "${CONDS[@]}"; do
             "${RUN[@]}" python3 -m scripts.decompeval.populate_per_function_neural \
                 --function-manifest "$MANIFEST_296" --alignments-dir "$EXP/_alignments" \
                 --reranked "$RERANKED" --method "$m" --output-root "$d/src" ;;
-    esac
-    echo "== $c: CodeQL"
+    esac > "$OUT/$c.populate.log" 2>&1 || { echo "extraction failed, see $OUT/$c.populate.log" >&2; exit 1; }
+    [[ "$c" == ghidra_per_function ]] && ! grep -q "^Populated [1-9]" "$OUT/$c.populate.log" && \
+        { echo "no Ghidra functions extracted (is the Juliet data complete?), see $OUT/$c.populate.log" >&2; exit 1; }
+    echo "== ${NAME[$c]}: CodeQL"
     "${RUN[@]}" bash scripts/decompeval/analyze.sh "$d" --manifest "$MANIFEST_296" > "$OUT/$c.analyze.log" 2>&1 \
         || { echo "analyze.sh failed, see $OUT/$c.analyze.log" >&2; exit 1; }
     python3 -m scripts.decompeval.sarif_function_level --sarif "$d/codeql_results.sarif" --src-root "$d/src" \

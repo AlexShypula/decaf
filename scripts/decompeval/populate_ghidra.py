@@ -80,7 +80,7 @@ DOUBLE_IDENT_DEFN_RE = re.compile(
 #     v = NAME(<args>);
 #     return v;
 #   }
-# These conflict with the real libc decls (and call themselves), so we delete
+# These conflict with the real libc decls and would cause juliet build errors (and call themselves), so we delete
 # the whole definition. Extend this list as new failure modes appear.
 LIBC_STUB_NAMES = {
     # stdio
