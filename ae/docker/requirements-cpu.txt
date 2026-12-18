@@ -24,6 +24,9 @@ gradio==6.13.0
 
 # tokenizer for prompt truncation, HF downloads, remote endpoints
 transformers==4.57.6
+# the Decaf-22B tokenizer has no tokenizer.json and is converted from sentencepiece (versions as in the dev container)
+sentencepiece==0.2.0
+protobuf==6.33.6
 tokenizers==0.22.2
 huggingface_hub==0.36.2
 safetensors==0.7.0

@@ -2,7 +2,7 @@
 
 A small JSON ledger (default ~/.decaf_ae/spend.json, override DECAF_SPEND_LEDGER) holds one entry per billed stretch
 of worker time: {time, source, model, seconds_warm, usd_estimate}. The budget is DECAF_BUDGET_USD (environment, else
-ae/endpoints.env, default 25). All figures are estimates (warm seconds x a GPU price per hour); the account balance
+ae/endpoints.env, default 33). All figures are estimates (warm seconds x a GPU price per hour); the account balance
 itself is only visible to the authors.
 
     python -m ae.spend show
@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 ENDPOINTS_FILE = os.environ.get("DECAF_ENDPOINTS_FILE", str(REPO / "ae" / "endpoints.env"))
 # $/h of one worker, for the estimate; override with DECAF_PRICE_PER_HOUR_<MODEL> (e.g. DECAF_PRICE_PER_HOUR_1_3B)
 DEFAULT_PRICE = {"1.3b": 0.63, "22b": 5.89, "llm4d": 5.89, "reranker": 5.89}
-DEFAULT_BUDGET_USD = 25.0
+DEFAULT_BUDGET_USD = 33.0
 _KEYS = re.compile(r"^\s*(DECAF_ENDPOINT_[A-Z0-9_]+|DECAF_BUDGET_USD|REMOTE_ENDPOINT_API_KEY)\s*=\s*(.*)$")
 
 
