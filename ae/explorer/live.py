@@ -455,7 +455,7 @@ def run_pipeline(run, catalog, prompts, pool):
                 run.emit("compile", i=i, ok=False, stderr_tail="evaluator raised an exception (see live_app.log)")
             else:
                 err = r.get("compilation_errors") or ""
-                run.emit("compile", i=i, ok=ok, stderr_tail=str(err)[-800:])
+                run.emit("compile", i=i, ok=ok, stderr_tail=str(err)[-800:], compile_s=round(dt, 2))
         if ok:
             pool.submit(eval_candidate, row, text, split, setting, opt, True).add_done_callback(
                 lambda f, i=i, t1=dt: on_eval(i, f, t1))
@@ -468,10 +468,9 @@ def run_pipeline(run, catalog, prompts, pool):
             r, dt = compiled, t1
         else:
             try:
-                r, dt = fut.result()
-                dt += t1
+                r, dt = fut.result()  # dt: the I/O step alone (the test-case compiles and runs)
             except Exception as e:
-                r, dt = None, t1
+                r, dt = None, 0.0
                 print(f"eval {i}: {type(e).__name__}: {e}", flush=True)
         with lock:
             if r is None:
@@ -480,7 +479,8 @@ def run_pipeline(run, catalog, prompts, pool):
             else:
                 total = n_tests or 0
                 run.emit("io", i=i, **{"pass": bool(r["io_correct"])}, passed=round(r["io_percentage"] * total / 100) if total else None,
-                         total=total, run_failed=bool(r["run_failed"]), io_percentage=r["io_percentage"])
+                         total=total, run_failed=bool(r["run_failed"]), io_percentage=r["io_percentage"],
+                         io_s=round(dt, 2) if fut is not None else None)
                 dist_field = rerank_config(split, setting, n).dist_field
                 exact = r.get("reloc_exact_match_stripped" if stripped else "reloc_exact_match", False)
                 gen_asm = r.get("stripped_decompiled_object_disassembly" if stripped else "decompiled_object_disassembly")
@@ -488,7 +488,7 @@ def run_pipeline(run, catalog, prompts, pool):
                     ref_sent.append(1)
                     run.emit("ref_asm", text=r.get("stripped_ref_disassembly" if stripped else "reference_func_asm") or "")
                 run.emit("bytedist", i=i, score=finite(r[dist_field]), exact=bool(exact), gen_asm=gen_asm or "",
-                         c_dist=finite(r.get("c_dist")), eval_s=round(dt, 2))
+                         c_dist=finite(r.get("c_dist")), eval_s=round(dt + (t1 if fut is not None else 0.0), 2))
                 results[i] = r
             evaluated.add(i)
             if len(evaluated) == n:
