@@ -51,7 +51,7 @@ def set_data_root(root):
 TEST_SETS = {}  # split -> test-set jsonl
 set_data_root(DATA)
 
-# Hugging Face copies of the paper checkpoints (ae/hf/stage_model.py); the tokenizer is loaded from the same id.
+# Hugging Face copies of the paper checkpoints; the tokenizer is loaded from the same id.
 HF_ID = {"1.3b": "Decaf-Decompile/decaf-gen-1.3b", "6.7b": "Decaf-Decompile/decaf-gen-6.7b", "22b": "Decaf-Decompile/decaf-gen-22b"}
 LABEL = {"1.3b": "Decaf-1.3B", "6.7b": "Decaf-6.7B", "22b": "Decaf-22B"}
 # the paper run of each model: its configs (prompt, sampling) and its stored results (Reader index)
@@ -126,11 +126,20 @@ def rerank_config(split, setting, n):
                         dist_field="reloc_norm_stripped_dist" if stripped else "reloc_norm_dist")
 
 
-def eval_candidate(row, text, split, setting, opt):
-    # runs in a worker process; the same per-generation path as scripts/evaluator.py
+def eval_candidate(row, text, split, setting, opt, full=True):
+    # runs in a worker process; the same per-generation path as scripts/evaluator.py.
+    # full=False is the compile step: the evaluator with skip_execution, i.e. the one object compile of the candidate and
+    # its byte distance, without the I/O tests (which compile the candidate once more inside each test case's harness).
+    # A candidate that fails it gets the I/O fields the full evaluator reports for a compile failure (no test passes,
+    # nothing ran), so the 10 to 30 harness compiles are skipped; one that compiles is evaluated again with full=True.
     t = time.time()
-    res = process_row({**row, "generations": [text]}, eval_config(split, setting, opt))
-    return res.get(0), time.time() - t
+    cfg = eval_config(split, setting, opt)
+    if not full:
+        cfg.skip_execution = True
+    r = process_row({**row, "generations": [text]}, cfg).get(0)
+    if r is not None and not full:
+        r.update(io_correct=False, io_percentage=0.0, run_failed=False)
+    return r, time.time() - t
 
 
 class Catalog:
@@ -433,19 +442,42 @@ def run_pipeline(run, catalog, prompts, pool):
     all_done = threading.Event()
     ref_sent, evaluated = [], set()
 
-    def on_eval(i, fut):
+    def on_compile(i, text, fut):
+        # step 1: one compile of the candidate; the I/O tests (step 2) run only if it compiles
         try:
             r, dt = fut.result()
         except Exception as e:
             r, dt = None, 0.0
-            print(f"eval {i}: {type(e).__name__}: {e}", flush=True)
+            print(f"compile {i}: {type(e).__name__}: {e}", flush=True)
+        ok = r is not None and not r["compilation_failed"]
         with lock:
             if r is None:
                 run.emit("compile", i=i, ok=False, stderr_tail="evaluator raised an exception (see live_app.log)")
             else:
-                ok = not r["compilation_failed"]
-                err = r.get("compilation_errors") or r.get("compile_and_link_errors") or ""
+                err = r.get("compilation_errors") or ""
                 run.emit("compile", i=i, ok=ok, stderr_tail=str(err)[-800:])
+        if ok:
+            pool.submit(eval_candidate, row, text, split, setting, opt, True).add_done_callback(
+                lambda f, i=i, t1=dt: on_eval(i, f, t1))
+        else:
+            on_eval(i, None, dt, compiled=r)
+
+    def on_eval(i, fut, t1=0.0, compiled=None):
+        # step 2 (fut): the full paper evaluation; or, for a candidate that failed step 1, its step-1 result (compiled)
+        if fut is None:
+            r, dt = compiled, t1
+        else:
+            try:
+                r, dt = fut.result()
+                dt += t1
+            except Exception as e:
+                r, dt = None, t1
+                print(f"eval {i}: {type(e).__name__}: {e}", flush=True)
+        with lock:
+            if r is None:
+                if fut is not None:
+                    run.emit("io", i=i, **{"pass": False}, passed=None, total=n_tests or 0, run_failed=True, io_percentage=0.0)
+            else:
                 total = n_tests or 0
                 run.emit("io", i=i, **{"pass": bool(r["io_correct"])}, passed=round(r["io_percentage"] * total / 100) if total else None,
                          total=total, run_failed=bool(r["run_failed"]), io_percentage=r["io_percentage"])
@@ -472,7 +504,7 @@ def run_pipeline(run, catalog, prompts, pool):
     try:
         # timeout covers a hosted endpoint's cold start (several minutes when it has scaled to zero)
         client = OpenAI(base_url=MODELS[model]["url"], api_key=MODELS[model]["key"], timeout=1200, max_retries=0)
-        # no stop sequences: the paper runs never passed them to vllm (see ae/CHANGES.md, R7)
+        # no stop sequences: the paper runs never passed them to vllm
         stream = client.completions.create(model=MODELS[model]["name"], prompt=prompt, n=n, temperature=temperature, top_p=top_p,
                                            max_tokens=max_tokens, logprobs=1, stream=True)
         last_flush = time.time()
@@ -505,7 +537,8 @@ def run_pipeline(run, catalog, prompts, pool):
                     run.emit("done_gen", i=i, text=text, n_tokens=ntok[i], finish_reason=c.finish_reason,
                              gen_s=round(gen_s, 2), tok_per_s=round(ntok[i] / gen_s, 1) if gen_s > 0 else None,
                              logprob=lp, logprob_lp=logprob_lp_rerank(lp_sum[i], lp_len[i]) if lp else None)
-                    pool.submit(eval_candidate, row, text, split, setting, opt).add_done_callback(lambda f, i=i: on_eval(i, f))
+                    pool.submit(eval_candidate, row, text, split, setting, opt, False).add_done_callback(
+                        lambda f, i=i, text=text: on_compile(i, text, f))
             if now - last_flush > 0.05:
                 for i in range(n):
                     if pending[i]:
@@ -752,9 +785,9 @@ def configure_models(args):
     else:
         hosted = {m: (env[v], HF_ID[m]) for m, v in ENDPOINT_VAR.items() if env.get(v) and "<" not in env[v]}
     if not hosted:
-        MODELS.update(LOCAL_MODELS)
-        return (f"no hosted endpoint in {args.endpoints_file} or the environment ({', '.join(ENDPOINT_VAR.values())}); "
-                "using local vLLM: " + ", ".join(f"{m} {v['url']}" for m, v in MODELS.items()))
+        raise SystemExit(f"no hosted endpoint found: put {' and '.join(ENDPOINT_VAR.values())} and REMOTE_ENDPOINT_API_KEY "
+                         f"in data/endpoints.env (the file from HotCRP), or pass --endpoints-file; looked in {args.endpoints_file} "
+                         "and the environment. For your own local vLLM servers use --local.")
     if not key or "<" in key:
         raise SystemExit("hosted endpoints need the key REMOTE_ENDPOINT_API_KEY (in ae/endpoints.env or the environment)")
     REMOTE = True

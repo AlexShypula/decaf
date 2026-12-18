@@ -597,7 +597,7 @@ class ExebenchEvaluator:
             exebench_row: A row from the ExeBench dataset
             keep_static_used: add __attribute__((used)) to static candidates before compiling (ensure_used_attribute).
                 Added for the Juliet pipeline (May 2026); the paper's ExeBench runs, including the clang
-                recompilation of Table VIII, ran without it, so it is off by default (artifact evaluation, ae/CHANGES.md).
+                recompilation of Table VIII, ran without it, so it is off by default (artifact evaluation).
         """
         self.keep_static_used = keep_static_used
         self.row = exebench_row

@@ -103,7 +103,7 @@ RR_CFGS=""
 for m in $RERANK; do
     f="$CFG/rerank/$SETTING/rerank_${SPLIT}_${OPT}_32_${SETTING}_${m}.yaml"
     # 22B stripped Real-O2 Decaf ReRanker: the published run has no surviving config under rerank/; the one under
-    # rerank_comprehensive/ reproduces it (ae/CHANGES.md)
+    # rerank_comprehensive/ reproduces it
     [[ -f "$f" ]] || f="$CFG/rerank_comprehensive/$SETTING/rerank_${SPLIT}_${OPT}_32_${SETTING}_${m}.yaml"
     [[ -f "$f" ]] || die "no paper config for the $m rerank of $GROUP $SETTING ${SPLIT}_${OPT}"
     RR_CFGS="$RR_CFGS $m=$f"

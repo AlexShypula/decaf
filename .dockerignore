@@ -21,5 +21,6 @@ ae/endpoints.env
 # the data folder is mounted at run time; never bake it (or a data/endpoints.env) into the image
 data/
 
-# internal change log for the authors; not shipped in the image
-ae/CHANGES.md
+
+# output of ae/reproduce.sh tables (holds local absolute paths)
+ae/tables/
