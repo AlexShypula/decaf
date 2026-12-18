@@ -11,3 +11,15 @@ ae/explorer/browse.log
 ae/explorer/logs/
 ae/subset_configs/runpod/
 .dotenv
+
+# reviewers endpoint key file (ae/reproduce.sh)
+ae/endpoints.env
+
+# git worktree pointer (a local path); not needed in the image
+.git
+
+# the data folder is mounted at run time; never bake it (or a data/endpoints.env) into the image
+data/
+
+# internal change log for the authors; not shipped in the image
+ae/CHANGES.md

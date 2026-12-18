@@ -1,0 +1,15 @@
+# GPU artifact-evaluation image: the CPU image (same compilers, Ghidra, CodeQL, Python packages and code) plus vLLM
+# for local generation and the local Decaf ReRanker. Versions as in the dev container our local AE reruns used
+# (vllm 0.18.1, torch 2.10.0 built for CUDA 12.8). Needs the NVIDIA Container Toolkit and a driver for CUDA 12.8 or
+# newer on the host; run with `docker run --gpus all ...`.
+#   ae/docker/build_gpu.sh          (builds decaf-ae:cpu first if it is missing)
+ARG BASE=decaf-ae:cpu
+FROM ${BASE}
+USER root
+# The CPU image has torch==2.10.0+cpu, which pip would keep; replace it with the CUDA 12.8 build first.
+RUN pip uninstall -y torch \
+ && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0 \
+ && pip install --no-cache-dir vllm==0.18.1 \
+ && python -c "import vllm, torch; print('vllm', vllm.__version__, 'torch', torch.__version__, 'cuda', torch.version.cuda); assert torch.version.cuda == '12.8'"
+USER decaf
+CMD ["/bin/bash"]

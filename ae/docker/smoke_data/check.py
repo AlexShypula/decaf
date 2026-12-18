@@ -15,5 +15,5 @@ for e, g in zip(expected, got):
         print("%-28s %-27s stored %d/%d  this run %d/%d  differing samples %d"
               % (e["fname"], metric, sum(e[metric].values()), len(e[metric]), sum(new.values()), len(new), len(diff)))
         bad += len(diff)
-print("SMOKE EVAL", "MATCH" if bad == 0 else "MISMATCH (%d samples)" % bad)
+print("EVALUATOR CHECK", "MATCH" if bad == 0 else "MISMATCH (%d samples)" % bad)
 sys.exit(1 if bad else 0)

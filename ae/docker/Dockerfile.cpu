@@ -3,7 +3,7 @@
 # No GPU, no vLLM. Tool and package versions follow the dev container used for the paper.
 # Build from the repo root (ae/docker/build.sh wraps this):
 #   docker build -f ae/docker/Dockerfile.cpu -t decaf-ae:cpu .
-# Test it offline with ae/docker/smoke.sh.
+# Test it offline with ae/docker/install_check.sh.
 # The base must predate the apt snapshot below, else apt refuses to downgrade libc6/gcc-12-base/perl-base.
 # ubuntu:jammy-20260109 (libc6 2.35-0ubuntu3.11, same as the dev container).
 FROM ubuntu:22.04@sha256:c7eb020043d8fc2ae0793fb35a37bff1cf33f156d4d4b12ccc7f3ef8706c38b1
@@ -64,6 +64,13 @@ RUN wget -q -O /tmp/mf.sh https://github.com/conda-forge/miniforge/releases/down
  && /opt/conda/bin/conda create -y -p /opt/py python=3.11.15 && /opt/conda/bin/conda clean -afy
 ENV PATH=/opt/py/bin:$PATH
 
+# System headers some ExeBench functions include in their dependencies (curses.h, ncurses.h, zlib.h). The dev
+# container has them (libncurses5-dev, libncursesw5-dev, libreadline-dev in .devcontainer/Dockerfile; zlib1g-dev from
+# its base image); without them those functions' reference builds fail. Same snapshot as above.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libncurses5-dev libncursesw5-dev libreadline-dev zlib1g-dev \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
 ARG USERNAME=decaf
 # WORKDIR would create the repo dir as root; the git clone below runs as $USERNAME and needs to create data/.
 RUN useradd -m -u 1000 -s /bin/bash $USERNAME \
@@ -78,12 +85,15 @@ USER $USERNAME
 # CodeQL packs go to ~/.codeql of the runtime user
 RUN codeql pack download codeql/cpp-queries@1.6.0
 
-# Repo at the fixed path (decision 6). Data is bind-mounted per subdirectory, e.g.
-#   -v $DATA/exebench_mining:/workspaces/decompile_search/data/exebench_mining
-# so that the ExeBench harness cloned below is not hidden by a mount over data/.
+# Repo at the fixed path (decision 6). The reviewer's data folder is mounted over data/; the ExeBench harness lives
+# in /opt/exebench and data/exebench links to it (ae/docker/entrypoint.sh adds the link inside a mounted data/).
+USER root
+RUN git clone -q https://github.com/jordiae/exebench /opt/exebench \
+ && git -C /opt/exebench checkout -q 8b47d483c2e39ea40a304fbaac46e41a1a14272f \
+ && chmod -R a+rX /opt/exebench
+USER $USERNAME
 COPY --chown=$USERNAME . /workspaces/decompile_search
-RUN git clone -q https://github.com/jordiae/exebench data/exebench \
- && git -C data/exebench checkout -q 8b47d483c2e39ea40a304fbaac46e41a1a14272f
+RUN mkdir -p data && ln -s /opt/exebench data/exebench
 
 # Vendored idioms package (src/idioms, plain files in this repo, not a submodule). scripts/evaluator.py imports
 # idioms.prepare / idioms.evaluator (src/idioms/*.py) and they import idioms.data (src/idioms/idioms/data), so it needs
@@ -92,9 +102,19 @@ RUN git clone -q https://github.com/jordiae/exebench data/exebench \
 # still points at it. Outside the image: pip install --no-deps -e src/idioms and export PYTHONPATH=$PWD:$PWD/src/idioms.
 USER root
 RUN pip install --no-cache-dir --no-deps --no-build-isolation -e src/idioms
+
+# The README starts the container with --user $(id -u):$(id -g), so that files written to the mounted data folder
+# belong to the reviewer. Let any uid write the repo (run outputs, logs, tables) and use the CodeQL packs in
+# /home/decaf; git would otherwise refuse the repo as owned by another user.
+RUN chmod -R a+rwX /workspaces/decompile_search /home/decaf \
+ && cd / && git config --system --add safe.directory '*'
 USER $USERNAME
 
 ENV PYTHONPATH=/workspaces/decompile_search:/workspaces/decompile_search/src/idioms \
     HF_HOME=/workspaces/decompile_search/data/hf_cache \
+    HOME=/home/decaf \
+    USER=decaf \
+    LOGNAME=decaf \
     TMP_ROOT=/tmp/ghidra_projects
+ENTRYPOINT ["/workspaces/decompile_search/ae/docker/entrypoint.sh"]
 CMD ["/bin/bash"]
