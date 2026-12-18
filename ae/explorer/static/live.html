@@ -127,7 +127,7 @@ pre.code { margin: 0; padding: 8px 10px; font: 12px/1.45 var(--mono); background
 </nav>
 <main>
   <div class="controls">
-    <div class="field"><span class="lbl">Model</span><div class="seg" data-key="model"><button data-v="1.3b">Decaf-1.3B</button><button data-v="6.7b">Decaf-6.7B</button></div></div>
+    <div class="field"><span class="lbl">Model</span><div class="seg" data-key="model"></div></div>
     <div class="field"><span class="lbl">Split</span><div class="seg" data-key="split"><button data-v="synth">Synth</button><button data-v="real">Real</button></div></div>
     <div class="field"><span class="lbl">Binary</span><div class="seg" data-key="setting"><button data-v="stripped">Stripped</button><button data-v="unstripped">Unstripped</button></div></div>
     <div class="field"><span class="lbl">Opt</span><div class="seg" data-key="opt"><button data-v="O0">-O0</button><button data-v="O2">-O2</button></div></div>
@@ -466,12 +466,14 @@ async function boot() {
   try {
     config = await (await fetch("/api/config")).json();
     $("#browseLink").href = config.browse_url;
-    // offer only the models this server has a backend for
-    document.querySelectorAll('.seg[data-key="model"] button').forEach(b => { b.hidden = !(b.dataset.v in config.models); });
-    if (!(state.model in config.models)) { state.model = Object.keys(config.models)[0]; syncSegs(); }
+    // one button per model this server has a backend for (hosted: Decaf-1.3B and Decaf-22B)
+    $('.seg[data-key="model"]').innerHTML = Object.entries(config.models).map(([m, v]) =>
+      `<button data-v="${esc(m)}">${esc(v.label || m)}</button>`).join("");
+    if (!(state.model in config.models)) state.model = Object.keys(config.models)[0];
+    syncSegs();
     $("#status").innerHTML = Object.entries(config.models).map(([m, v]) => config.remote
-      ? `<span title="${esc(v.path)}"><span class="dot up"></span>Decaf-${m.toUpperCase()} via hosted endpoint (first run after idle: several minutes of cold start)</span>`
-      : `<span title="${esc(v.path)}"><span class="dot ${config.up[m] ? "up" : "down"}"></span>Decaf-${m.toUpperCase()} ${config.up[m] ? "ready" : "offline"}</span>`).join("");
+      ? `<span title="${esc(v.path)}"><span class="dot up"></span>${esc(v.label || m)} via hosted endpoint (first run after idle: several minutes of cold start)</span>`
+      : `<span title="${esc(v.path)}"><span class="dot ${config.up[m] ? "up" : "down"}"></span>${esc(v.label || m)} ${config.up[m] ? "ready" : "offline"}</span>`).join("");
     $("#params").textContent = `T=${config.temperature} · top_p=${config.top_p} · no stop sequences`;
   } catch (e) { $("#status").textContent = "backend unreachable"; }
   await loadFunctions();

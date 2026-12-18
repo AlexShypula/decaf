@@ -1,2 +1,5 @@
 # holds the reviewers' endpoint key (from HotCRP); never commit it
 endpoints.env
+
+# output of ae/reproduce.sh tables
+tables/

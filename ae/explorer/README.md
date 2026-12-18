@@ -100,7 +100,7 @@ bash ae/explorer/live_ctl.sh status
 bash ae/explorer/live_ctl.sh stop                            # stops only what live_ctl.sh started
 ```
 
-Without `ae/endpoints.env`, `live.py` uses local vLLM even without `--local`. The endpoint panel then shows which local servers are up; there are no costs or timers. Models default to the Hugging Face ids; set `M13` / `M67` to a local directory instead. `--backend-url URL --backend-size 1.3b|22b` still serves a single endpoint given on the command line (key in `REMOTE_ENDPOINT_API_KEY`). `start-app` passes extra arguments to `live.py` (`--port`, `--host`, `--workers`, `--data-root`, `--endpoints-file`).
+With `--local` the endpoint panel shows which local servers are up; there are no costs or timers. Without `--local`, `live.py` stops with a message if it finds no hosted endpoint (in `data/endpoints.env`, `ae/endpoints.env` or the environment). Models default to the Hugging Face ids; set `M13` / `M67` to a local directory instead. `--backend-url URL --backend-size 1.3b|22b` still serves a single endpoint given on the command line (key in `REMOTE_ENDPOINT_API_KEY`). `start-app` passes extra arguments to `live.py` (`--port`, `--host`, `--workers`, `--data-root`, `--endpoints-file`).
 
 ### Checks
 

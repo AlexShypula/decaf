@@ -309,6 +309,7 @@ $("flist").addEventListener("click", (e) => { const el = e.target.closest(".fite
 
 // ---------- selecting ----------
 async function setView(v, keepFid) {
+  if (S.view && (S.view.split !== v.split || S.view.setting !== v.setting)) { S.ghidraSrc = null; S.hexSrc = null; }
   S.view = v;
   ensureMethod();
   fillViews(); fillVnote();
@@ -521,7 +522,9 @@ function renderTab() {
     opts = sw("oDiff", "diff reference ⟷ candidate <kbd>d</kbd>", S.diff) + sw("oBytes", "show bytes", S.asmBytes) + sw("oWrap", "wrap <kbd>w</kbd>", S.wrap);
   } else {
     const gopts = ghidraOptions(), hopts = hexOptions(), o0 = S.view.split.split("-")[1] || "O0";
-    if (!gopts.find((x) => x[0] === S.ghidraSrc)) S.ghidraSrc = gopts.length ? gopts[0][0] : null;
+    // default Ghidra pane: what the model saw, else Ghidra of this view's binary (same -O level, stripped or not)
+    const gMatch = (S.view.setting === "Stripped" ? "strip_decompile_-" : "decompile_-") + o0;
+    if (!gopts.find((x) => x[0] === S.ghidraSrc)) S.ghidraSrc = ((gopts.find((x) => x[0] === "input_data") || gopts.find((x) => x[0] === gMatch) || gopts[0]) || [null])[0];
     if (!hopts.find((x) => x[0] === S.hexSrc)) S.hexSrc = (hopts.find((x) => x[0].endsWith(o0)) || hopts[0] || [null])[0];
     const L = {src: ["Original source", r.func_def || ""], gh: ["Ghidra", S.ghidraSrc ? r[S.ghidraSrc] : null], hx: ["Hex-Rays", S.hexSrc ? r[S.hexSrc] : null]};
     if (S.left === "gh" && !gopts.length || S.left === "hx" && !hopts.length) S.left = "src";

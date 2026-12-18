@@ -8,7 +8,7 @@ Here we have the steps for artifact evaluation of the Decaf paper. The short ver
 ae/reproduce.sh tables              # recomputes Tables III to VIII, from the stored outputs    ~2 min
 ae/reproduce.sh 22b --subset 50     # Decaf-22B with reranking, fresh run on 50 functions       ~5-6 h on 8 cores
 ae/reproduce.sh llm4d --subset 50   # LLM4Decompile with reranking, fresh run on 50 functions   ~5-6 h on 8 cores
-ae/reproduce.sh clang --subset 50   # Table VIII: clang recompilation + reranking, 50 functions  ~1 h on 8 cores
+ae/reproduce.sh clang --subset 50   # Table VIII: clang recompilation + reranking, 50 functions  ~1 h on 8 cores, ~$1
 ae/reproduce.sh juliet              # Table V                                                   ~9 min
 ```
 
@@ -33,16 +33,18 @@ Everything runs inside one image that contains the code, gcc, LLVM 19, Ghidra, C
 Pull the prebuilt image from Docker Hub:
 
 ```bash
-ae/docker/pull.sh cpu                    # docker.io/alexshypula/decompile_search:decaf-ae-cpu, tagged decaf-ae:cpu (5.3 GB)
-ae/docker/pull.sh gpu                    # only for --local runs: adds vLLM, tagged decaf-ae:gpu (14.8 GB)
+ae/docker/pull_docker.sh cpu             # recommended: (5.3 GB)
+ae/docker/pull_docker.sh gpu             # only for --local runs: adds vLLM (14.8 GB)
 ```
 
 Or build them yourself from this repository:
 
 ```bash
-ae/docker/build.sh                       # decaf-ae:cpu, about 25 minutes
-ae/docker/build_gpu.sh                   # decaf-ae:gpu, built on top of decaf-ae:cpu
+ae/docker/build.sh                       # about 25 minutes
+ae/docker/build_gpu.sh                   # built on top of decaf-ae:cpu
 ```
+
+
 
 ## Check the installation
 
@@ -125,6 +127,8 @@ python ae/explorer/live.py --host 0.0.0.0    # reads data/endpoints.env
 
 In live mode, pick Decaf-1.3B or Decaf-22B and press "Start live session". This starts a GPU worker and keeps it running for up to 1 hour while the page is open ("Extend 30 min" adds time). The first start takes 2 to 10 minutes while the GPU server loads the model. The page shows the time remaining in the session, the estimated spend and the estimated budget left. If you are leaving before the hour is up, please press "Tear down": the worker then stops within about a minute and billing stops with it. The `22b`, `llm4d` and `1.3b` runs below print the same estimated budget left when they finish.
 Decaf-1.3B costs about $0.63 per hour of GPU time and Decaf-22B about $3 to $6.
+
+Note: the live mode can take a while for each candidate to compile: ExeBench requires a separate compilation for each test case to compile the funciton within its test case harness: so 8 generations x 30 test cases would require 240 compilations instead of only 8. 
 
 ## Recompute table cells
 
@@ -223,22 +227,16 @@ changes the stored outputs. Runs with `--setting unstripped` use the unstripped 
 Expected time and cost of a full run (1,000 functions, one split):
 
 
-| Part                                          | Hosted endpoints                                                                                         | Local GPUs                                                                               |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Generation (32,000 candidates)                | about 2 hours (we measured 5.5 minutes per 50 functions), about $6 to $12                                | about 7 hours on one 48 GB GPU (we measured 20 minutes per 50 functions on an RTX A6000) |
-| Decaf ReRanker                                | about 1 hour (we measured 3 to 5 minutes per 50 functions), about $3 to $6                               | 2x 48 GB or 1x 80 GB GPU                                                                 |
-| Evaluation (compile and test every candidate) | 750 to 1,000 CPU-hours on your machine: about 4 to 5 days with 8 processes, about 24 to 36 hours with 32 | same                                                                                     |
+| Part                                          | Hosted endpoints                                                                                        | Local GPUs                                                                               |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Generation (32,000 candidates)                | about 2 hours (we measured 5.5 minutes per 50 functions), about $6 to $12                               | about 7 hours on one 48 GB GPU (we measured 20 minutes per 50 functions on an RTX A6000) |
+| Decaf ReRanker                                | about 1 hour (we measured 3 to 5 minutes per 50 functions), about $3 to $6                              | 2x 48 GB or 1x 80 GB GPU                                                                 |
+| Evaluation (compile and test every candidate) | 750 to 1,000 CPU-hours on our machine: about 4 to 5 days with 8 processes, about 24 to 36 hours with 32 | same                                                                                     |
 
 
 The costs are rough estimates from our endpoints' hourly prices ($2.99 to $5.89 per hour for a 22B or 32B worker)
 and come out of our budget; the run prints the estimated budget left when it finishes. Set the number of evaluator
 processes with `JOBS=<n>` (the default is the number of cores).
-
-To regenerate the stored paper outputs themselves on an 8-GPU server (an 80 GB GPU for the generator, 2x 48 GB for
-the reranker), use the original drivers
-`scripts/merged_test_set_experiments/ours_base_v2_n32_{inference,eval,rerank,rerank_comprehensive}.sh`, then
-`ae/reproduce.sh tables`. They run every Decaf-22B configuration (all splits, stripped and unstripped) and overwrite
-the stored result directories.
 
 ## LLM4Decompile with reranking (fresh run)
 
@@ -279,9 +277,9 @@ them with clang -O2 and -Os, reranks them with Byte Dist, Log Prob and the Decaf
 and compares the result with the stored paper run on the same functions:
 
 ```bash
-ae/reproduce.sh clang --subset 50              # hosted Decaf ReRanker (the tldr; command)
-ae/reproduce.sh clang --subset 50 --local 0    # or: local GPUs
-ae/reproduce.sh clang --subset 200             # 200 functions, the second pair of columns in the table below
+ae/reproduce.sh clang --subset 50              # 50 functions:  ~45 min on 8 cores + ~8 min reranker, ~$1 (the tldr; command)
+ae/reproduce.sh clang --subset 50 --local 0    # the same with the Decaf ReRanker on local GPUs: no hosted cost
+ae/reproduce.sh clang --subset 200             # 200 functions: ~2.5 h on 8 cores + ~30 min reranker, ~$3
 ```
 
 It takes `--seed`, `--setting stripped|unstripped` and `--split real|synth` like the runs above (Table VIII is O2
@@ -293,27 +291,23 @@ Time and cost: about 45 minutes on 8 cores for 50 functions, plus about 8 minute
 
 What we measured in the container (stripped Real-O2, seed 0; Acc, higher is better):
 
-| Method | clang | This run, 50 | Stored, same 50 | This run, 200 | Stored, same 200 | Paper, all 1,000 |
-|---|---|---|---|---|---|---|
-| Byte Dist | -O2 | 74.0 | 74.0 | 68.0 | 68.0 | 63.7 |
-| Log Prob | -O2 | 70.0 | 70.0 | 70.5 | 70.5 | 64.2 |
-| Decaf ReRanker | -O2 | 76.0 | 78.0 | 70.5 | 70.0 | 70.5 |
-| Byte Dist | -Os | 72.0 | 72.0 | 66.5 | 66.5 | 63.7 |
-| Log Prob | -Os | 70.0 | 70.0 | 70.5 | 70.5 | 64.2 |
-| Decaf ReRanker | -Os | 80.0 | 78.0 | 72.5 | 72.0 | 70.2 |
+
+| Method         | clang | This run, 50 | Stored, same 50 | This run, 200 | Stored, same 200 | Paper, all 1,000 |
+| -------------- | ----- | ------------ | --------------- | ------------- | ---------------- | ---------------- |
+| Byte Dist      | -O2   | 74.0         | 74.0            | 68.0          | 68.0             | 63.7             |
+| Log Prob       | -O2   | 70.0         | 70.0            | 70.5          | 70.5             | 64.2             |
+| Decaf ReRanker | -O2   | 76.0         | 78.0            | 70.5          | 70.0             | 70.5             |
+| Byte Dist      | -Os   | 72.0         | 72.0            | 66.5          | 66.5             | 63.7             |
+| Log Prob       | -Os   | 70.0         | 70.0            | 70.5          | 70.5             | 64.2             |
+| Decaf ReRanker | -Os   | 80.0         | 78.0            | 72.5          | 72.0             | 70.2             |
+
 
 Byte Dist and Log Prob also matched the stored run exactly, on every metric, for unstripped Real-O2 and for stripped
 and unstripped Synth-O2 (50 functions each).
 
-Full run (all 1,000 functions, every split; the reranking scripts need a GPU for the Decaf ReRanker lines):
-
-```bash
-bash scripts/merged_test_set_experiments/run_clang_reprocess_all.sh                            # recompile the 22B candidates with clang (CPU)
-bash scripts/merged_test_set_experiments/ours_base_v2_n32_rerank_clang.sh                      # rerank them
-bash scripts/merged_test_set_experiments/ours_base_v2_n32_rerank_clang_unstripped_stripped.sh  # rerank them (unstripped/stripped)
-```
-
-
+Full run: `ae/reproduce.sh clang` without `--subset` runs all 1,000 functions (add `--setting`/`--split` for the other
+splits). Scaled up from the 200-function run: about 12 hours on 8 cores plus about 2.5 hours on the hosted Decaf
+ReRanker (about $15) per split.
 
 ## Juliet / CodeQL (Table V)
 
@@ -345,6 +339,22 @@ the same analysis.
 
 
 
+## How much your runs cost (`ae/spend.py`)
+
+Runs that use our hosted models come out of our budget. We recommend a $33 budget per reviewer. To help you keep track, every such run (`22b`, `llm4d`, `1.3b`,`clang`, and the explorer's live mode) records its estimated cost when it finishes and prints your total so far. To see the cost of each of your runs and the total at any time:
+
+```bash
+python -m ae.spend show
+```
+
+```
+2026-12-18T10:31:52  reproduce 22b           600 s  $0.98
+estimated spend $0.98 · budget $33.00 · left $32.02
+```
+
+These are estimates (how long the GPU was on, times its price per hour). They count only your own runs, and only in
+this container: a new container starts from zero. Runs with `--local` use your own GPUs and cost us nothing.
+
 ## Differences from the submitted paper
 
 The camera-ready corrections are in `ae/CAMERA_READY_FIXES.md`.
@@ -366,7 +376,7 @@ Two notes on where cells come from: five 1.3B/6.7B N=1 cells come from separate 
 the first sample of the N=32 pool; and the stripped Real-O2 Decaf-22B ReRanker run (83.9) has no surviving config  
 under `rerank/`, but the one under `rerank_comprehensive/` reproduces it, and `run_subset.sh` uses that one.
 
-## How the paper runs are organized
+## How the actual paper runs were organized
 
 Every paper run is three steps, each a Python script driven by a YAML config:
 
@@ -382,13 +392,9 @@ Every paper run is three steps, each a Python script driven by a YAML config:
 `scripts/merged_test_set_experiments/` call these scripts for every config of a group, on 8 GPUs at once, and write
 into the stored result directories.
 
-`ae/reproduce.sh` (through `ae/run_subset.sh`) runs the same three scripts on copies of these configs, changed only
-in their file paths, function subset and GPU or endpoint settings. Its output goes to a new `ae_runs/` directory, so the
+`ae/reproduce.sh` (through `ae/run_subset.sh`) runs the same three scripts on copies of these configs, changed only  
+in their file paths, function subset and GPU or endpoint settings. Its output goes to a new `ae_runs/` directory, so the  
 stored outputs are never touched.
-
-## Results browser and live demo
-
-See "Results explorer" above. Details are in `ae/explorer/README.md`.
 
 ## Repository layout
 
@@ -411,7 +417,7 @@ See "Results explorer" above. Details are in `ae/explorer/README.md`.
 | `ae/subsets/`                                   | The seed-0 function list of stripped Real-O2 used for `--subset`                                   |
 | `ae/draw_subset.py`                             | Draws the functions for `--subset N --seed S`                                                      |
 | `ae/explorer/`                                  | Results browser and live demo                                                                      |
-| `ae/docker/`                                    | CPU image (Dockerfile, build and installation-check scripts)                                       |
+| `ae/docker/`                                    | Docker images: download (`pull_docker.sh`), build, installation check                              |
 | `ae/endpoints.env.example`                      | Format of the endpoint file from HotCRP                                                            |
 | `ae/CAMERA_READY_FIXES.md`                      | Corrections for the camera-ready version                                                           |
 
