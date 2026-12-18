@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start/stop the live decompilation demo. Run from anywhere inside the repo checkout (e.g. in the container).
 #   bash ae/explorer/live_ctl.sh start-vllm              # local vLLM: Decaf-1.3B on GPU $GPU_13 (:8801), Decaf-6.7B on GPU $GPU_67 (:8802)
-#   bash ae/explorer/live_ctl.sh start-app [live.py args] # e.g. --backend-url <endpoint> (key in REMOTE_ENDPOINT_API_KEY)
+#   bash ae/explorer/live_ctl.sh start-app [live.py args] # Live lab on the hosted endpoints in ae/endpoints.env (default);
+#                                                         # add --local to use the local vLLM servers of start-vllm
 #   bash ae/explorer/live_ctl.sh status | stop            # stop kills only the processes this script started
 # Env: PY (python, default: python or python3 on PATH), GPU_13 / GPU_67 (default 0 / 1), M13 / M67 (model id or local dir),
 #      LIVE_PORT (default 8776), LIVE_HOST (default 127.0.0.1; 0.0.0.0 inside a container with a published port).
@@ -44,5 +45,5 @@ case "${1:-}" in
     [ -f "$PIDS" ] && while read -r name pid; do
       if kill -0 "$pid" 2>/dev/null; then echo "$name $pid alive"; else echo "$name $pid dead"; fi; done < "$PIDS"
     ;;
-  *) echo "usage: $0 start-vllm|start-app [live.py args]|stop|status"; exit 1 ;;
+  *) echo "usage: $0 start-vllm|start-app [--local] [live.py args]|stop|status"; exit 1 ;;
 esac

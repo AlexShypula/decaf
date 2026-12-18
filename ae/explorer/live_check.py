@@ -1,7 +1,8 @@
 """Checks for the live demo.
 
-  prompt  : the prompt live.py builds must equal the stored prompt of a paper run, byte for byte
+  prompt  : the prompt live.py builds must equal the stored prompt of a paper run, byte for byte (CPU only, no endpoint)
             python ae/explorer/live_check.py prompt --model 1.3b --split synth --setting stripped --opt O0 --rows 50
+            python ae/explorer/live_check.py prompt --model 22b --split real --setting stripped --opt O2 --rows 50
   run     : one run through the SSE endpoint, printing timings and results
             python ae/explorer/live_check.py run --model 6.7b --fn_id 0 --n 8
 Run inside the container with PYTHONPATH=<root>:<root>/src/idioms (the prompt check imports live.py and reads the
@@ -13,22 +14,28 @@ import os
 import time
 import urllib.request
 
-RUNS = os.path.join(os.environ.get("DECAF_DATA_ROOT", "/workspaces/decompile_search/data"),
-                    "exebench_mining/post_rebuttal_experiments/ours_base_{model}/{setting}/test_{split}_{opt}_32/results.jsonl")
+DATA = os.environ.get("DECAF_DATA_ROOT", "/workspaces/decompile_search/data")
+# stored generations of the paper runs (prompt column); 22B = ours_base_merged_v2
+RUNS = {"1.3b": "exebench_mining/post_rebuttal_experiments/ours_base_1.3b/{setting}/test_{split}_{opt}_32/results.jsonl",
+        "6.7b": "exebench_mining/post_rebuttal_experiments/ours_base_6.7b/{setting}/test_{split}_{opt}_32/results.jsonl",
+        "22b": "exebench_mining/test_experiments/ours_base_merged_v2/{setting}/test_{split}_{opt}_32/results.jsonl"}
 
 
 def check_prompt(args):
-    from ae.explorer.live import Catalog, Prompts
+    from ae.explorer.live import Catalog, Prompts, set_data_root
+    set_data_root(DATA)
     catalog = Catalog()
-    prompts = Prompts(catalog)
+    prompts = Prompts(catalog, [args.model])
     n = same = 0
-    with open(RUNS.format(**vars(args))) as f:
+    path = os.path.join(DATA, RUNS[args.model].format(**vars(args)))
+    print("stored prompts:", path)
+    with open(path) as f:
         for line in f:
             r = json.loads(line)
             # sample_index is the row's position in the test-set file (prepare_batch_inputs)
             fn_id = r["sample_index"]
             assert catalog.entries[args.split][fn_id]["fname"] == r["fname"]
-            ours = prompts.build(args.model, catalog.row(args.split, fn_id), args.setting, args.opt)
+            ours = prompts.build(args.model, catalog.row(args.split, fn_id), args.setting, args.opt, args.split)
             n += 1
             same += ours == r["prompt"]
             if ours != r["prompt"]:
@@ -36,7 +43,10 @@ def check_prompt(args):
             if n >= args.rows:
                 break
     print(f"prompt identical for {same}/{n} rows ({args.model} {args.split} {args.setting} {args.opt})")
-    print("batch-wide max_tokens:", prompts.max_tokens(args.model, args.split, args.setting, args.opt))
+    if not args.skip_max_tokens:
+        print("batch-wide max_tokens:", prompts.max_tokens(args.model, args.split, args.setting, args.opt))
+    if same != n:
+        raise SystemExit(1)
 
 
 def check_run(args):
@@ -90,5 +100,6 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, default=8)
     ap.add_argument("--url", default="http://127.0.0.1:8776")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--skip-max-tokens", action="store_true", help="prompt: do not compute the batch-wide max_tokens")
     args = ap.parse_args()
     check_prompt(args) if args.what == "prompt" else check_run(args)

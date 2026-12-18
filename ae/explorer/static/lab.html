@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decaf live lab</title>
+<link rel="icon" href="data:,">
+<style>
+/* Same palette, fonts and header as the results browser (index.html). No external fonts: works offline. */
+:root{--bg:#ffffff;--ink:#14161a;--mute:#5b636b;--rule:#dcdfe2;--acc:#0b5d63;--accbg:#e6f1f1;--pass:#1d7a3a;--fail:#b42318;--ce:#8a5a00;--code:#f7f8f8;--addbg:#e4f4e8;--delbg:#fbe6e4;--warnbg:#fbf3e2;
+  --t-kw:#7a2e8e;--t-ty:#0b5d63;--t-str:#8a5a00;--t-num:#a23b0b;--t-cm:#7b8288;--t-fn:#1f5fa8;--t-pp:#5b4fb0;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--serif:"Libre Caslon Text",Georgia,"Times New Roman",serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1416;--ink:#e6ecec;--mute:#93a3a6;--rule:#243238;--acc:#5fc3c9;--accbg:#12292b;--pass:#5cc47e;--fail:#f07a6e;--ce:#e8b350;--code:#111a1c;--addbg:#153020;--delbg:#3a1d1b;--warnbg:#2c2414;
+  --t-kw:#d39be0;--t-ty:#5fc3c9;--t-str:#e8b350;--t-num:#f0a37a;--t-cm:#6f7f83;--t-fn:#8cb8ef;--t-pp:#a99cf0}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans)}
+button,select,input{font:inherit;color:inherit}
+input[type=search]{border:1px solid var(--rule);background:var(--bg);border-radius:4px;padding:5px 8px;font-size:13.5px}
+input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.t-kw{color:var(--t-kw)}.t-ty{color:var(--t-ty)}.t-str{color:var(--t-str)}.t-num{color:var(--t-num)}.t-cm{color:var(--t-cm);font-style:italic}.t-fn{color:var(--t-fn)}.t-pp{color:var(--t-pp)}
+.mute{color:var(--mute)}
+.mono{font-family:var(--mono)}
+/* one-line header */
+.bar{border-bottom:1px solid var(--rule);display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 16px;font-size:13.5px;position:sticky;top:0;background:var(--bg);z-index:5}
+.bar b.brand{font-family:var(--serif);font-size:18px;font-weight:700;margin-right:2px}
+.bar .nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+.btn,.bar a.btn{border:1px solid var(--rule);background:var(--bg);border-radius:4px;padding:5px 10px;cursor:pointer;min-height:32px;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+.btn:hover:not(:disabled){background:var(--code)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+.btn.primary:hover:not(:disabled){background:var(--acc);filter:brightness(1.1)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:4px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--rule);background:var(--bg);padding:4px 10px;cursor:pointer;min-height:30px}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accbg);color:var(--acc);font-weight:600}
+.seg button[hidden]{display:none}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(2vw,16px) 60px}
+h2{font:600 13.5px var(--sans);margin:0 0 8px}
+h3{font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:0 0 6px}
+/* endpoint + budget */
+.ep{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:36px;border-bottom:1px solid var(--rule);padding:16px 0}
+.state{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.state .big{font:500 20px/1.3 var(--sans)}
+.state .big .t{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mute);margin-right:2px;vertical-align:1px}
+.dot.cold{background:var(--rule);border:1px solid var(--mute)}.dot.starting{background:var(--ce);animation:pulse 1.2s infinite}.dot.ready{background:var(--pass)}.dot.busy{background:var(--acc);animation:pulse 1.2s infinite}.dot.stopping{background:var(--ce)}
+@keyframes pulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.dot{animation:none!important}}
+.hl{font-size:12.5px;color:var(--mute);margin:4px 0 0;font-variant-numeric:tabular-nums}
+.hl b{color:var(--ink);font-weight:500;font-family:var(--mono)}
+.warn{background:var(--warnbg);color:var(--ce);border-radius:4px;padding:5px 9px;font-size:12.5px;margin:8px 0 0}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 0}
+.sw{display:inline-flex;gap:7px;align-items:center;cursor:pointer;user-select:none}
+.sw input{appearance:none;width:30px;height:17px;border-radius:9px;background:var(--rule);position:relative;cursor:pointer;margin:0;transition:background .15s}
+.sw input::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--bg);transition:left .15s}
+.sw input:checked{background:var(--acc)}.sw input:checked::after{left:15px}
+.kwnote{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.btn.danger{border-color:var(--fail);color:var(--fail);font-weight:600}
+.btn.danger:hover:not(:disabled){background:var(--delbg)}
+.sess{font:500 16px var(--sans);margin-left:auto;font-variant-numeric:tabular-nums}.sess b{font-family:var(--mono)}
+.tdnote{font-size:13px;margin:8px 0 0;color:var(--ink)}
+.btn[hidden]{display:none}
+.money{font:600 22px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.meter{height:7px;background:var(--rule);border-radius:2px;margin:8px 0 6px;overflow:hidden}
+.meter b{display:block;height:100%;background:var(--acc)}
+.meter.over b{background:var(--fail)}
+table.rates{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.rates td{padding:2px 0;border-bottom:1px solid var(--rule)}.rates td+td{text-align:right;font-family:var(--mono)}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.confirm{display:none;align-items:center;gap:10px;flex-wrap:wrap;background:var(--warnbg);border:1px solid var(--ce);border-radius:4px;padding:8px 10px;margin:12px 0 0;font-size:13px}
+.confirm.on{display:flex}
+/* run controls */
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;padding:14px 0;border-bottom:1px solid var(--rule)}
+.field{display:flex;flex-direction:column;gap:3px}
+.field>.lbl{font-size:11.5px;color:var(--mute)}
+.picker{position:relative}
+.picker input{width:320px}
+.plist{position:absolute;top:100%;left:0;width:520px;max-height:360px;overflow:auto;background:var(--bg);border:1px solid var(--rule);border-radius:4px;margin-top:2px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.12);display:none}
+.plist.open{display:block}
+.pi{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;padding:4px 8px;cursor:pointer;border-bottom:1px solid var(--rule);font-size:12.5px}
+.pi:hover,.pi.hl{background:var(--accbg)}
+.pi .id{color:var(--mute);font:11.5px var(--mono)}
+.pi .nm{font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pi .pt,.pi .meta{color:var(--mute);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pi .meta{text-align:right}
+.params{font:12px var(--mono);color:var(--mute);margin-left:auto;align-self:center;text-align:right}
+/* headline + lineups (as in the results browser) */
+h1{font:500 16px/1.45 var(--sans);margin:16px 0 2px}
+h1 code{font:600 1em var(--mono);margin-right:2px}
+.lede{color:var(--mute);margin:0 0 14px;font-size:13px;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:36px;border-top:3px solid var(--ink);padding-top:14px}
+.lu{display:grid;gap:2px}
+.row,.lh{display:grid;grid-template-columns:minmax(7em,1.2fr) 3.2em 7.2em minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+.lu.st .row,.lu.st .lh{grid-template-columns:minmax(7em,1.2fr) 3.2em 7.2em minmax(0,1fr)}
+.row{padding:6px;border-radius:4px;border:0;background:none;text-align:left;width:100%;cursor:pointer}
+.row:hover{background:var(--code)}
+.row.on{background:var(--accbg)}
+.row .m{font-weight:600;font-size:13.5px;line-height:1.25}
+.row .m small{display:block;font-weight:400;color:var(--mute);font-size:11.5px}
+.row .k{font:500 14px var(--mono)}
+.row .s{font-size:13px}
+.s.pass{color:var(--pass)}.s.fail{color:var(--fail)}.s.ce{color:var(--ce)}
+.lh{padding:0 6px 4px;font-size:12px;color:var(--mute);border-bottom:1px solid var(--rule)}
+.bars{display:grid;grid-template-columns:minmax(0,1fr) 3.6em;align-items:center;gap:6px}
+.bars i{display:block;height:7px;background:var(--rule);border-radius:1px;position:relative}
+.bars i b{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:1px}
+.bars span{font:12px var(--mono);text-align:right}
+.empty{padding:14px 6px;color:var(--mute);font-style:italic;font-size:13px}
+/* candidate strip */
+.strip{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:22px 0 6px}
+.cb{border:1px solid var(--rule);background:var(--bg);border-radius:3px;padding:3px 0 2px;font:12px var(--mono);cursor:pointer;text-align:center;position:relative;min-height:32px}
+.cb:hover{background:var(--code)}
+.cb::after{content:"";position:absolute;left:3px;right:3px;bottom:2px;height:3px;border-radius:2px;background:var(--rule)}
+.cb.gen::after{background:var(--acc);opacity:.5;animation:pulse 1.2s infinite}
+.cb.evalg::after{background:var(--mute);animation:pulse 1.2s infinite}
+.cb.pass::after{background:var(--pass)}.cb.fail::after{background:var(--fail)}.cb.ce::after{background:var(--ce)}
+.cb.on{outline:2px solid var(--acc);outline-offset:-1px}
+.cb.pk{font-weight:700}
+.cb .bmk{position:absolute;right:3px;top:1px;font-size:9px;color:var(--acc);font-weight:700}
+.legend{font-size:12.5px;color:var(--mute);display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.cinfo{font-size:13px;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-variant-numeric:tabular-nums}
+.cinfo .v{font:12.5px var(--mono)}
+.cinfo .err{color:var(--fail)}
+/* code panes */
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin:20px 0 0}
+.ph{display:flex;gap:4px;align-items:center;border-bottom:1px solid var(--ink);padding-bottom:4px;flex-wrap:wrap;min-height:36px}
+.ph button{border:0;background:none;padding:4px 8px;cursor:pointer;color:var(--mute);border-radius:3px;font-size:13.5px}
+.ph button:hover{color:var(--ink)}
+.ph button.on{color:var(--ink);background:var(--code);font-weight:500}
+.ph .r{margin-left:auto;font-size:12.5px;color:var(--mute)}
+pre.code{margin:0;background:var(--code);padding:8px 10px;font:12.5px/1.6 var(--mono);overflow:auto;height:62vh;tab-size:4;white-space:pre}
+.dl{display:block}.dl.add{background:var(--addbg)}.dl.del{background:var(--delbg)}
+.dl .g{color:var(--mute);user-select:none;display:inline-block;width:1.4em}
+@media(max-width:1000px){.ep,.top,.cmp{grid-template-columns:minmax(0,1fr)}.strip{grid-template-columns:repeat(8,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b class="brand">Decaf</b><span class="mute">Live lab</span>
+  <div class="seg" id="modelSeg" data-key="model" aria-label="Model"></div>
+  <span class="mute" id="barNote"></span>
+  <div class="nav">
+    <a class="btn" id="browseLink" href="#" title="Stored paper results for this function (results browser)">Stored results ↗</a>
+    <a class="btn" href="live.html" title="The first live page (tile grid)">Tile view</a>
+  </div>
+</div>
+<div class="wrap">
+  <section class="ep" id="epSec">
+    <div>
+      <h3 id="epTitle">Endpoint</h3>
+      <div class="state"><span class="big" id="stBig"><span class="dot"></span>…</span><span class="sess" id="sessT"></span></div>
+      <div class="hl" id="stHealth"></div>
+      <div id="stWarn"></div>
+      <div class="acts" id="epActs">
+        <button class="btn primary" id="startBtn">Start live session</button>
+        <button class="btn" id="extendBtn" hidden>Extend 30 min</button>
+        <button class="btn danger" id="tdBtn" title="End the session: no more keep-warm pings; the worker stops after the endpoint's idle timeout">Tear down</button>
+        <span class="kwnote" id="kwNote"></span>
+      </div>
+      <p class="tdnote" id="tdNote">If you are leaving, press <b>Tear down</b> to stop billing.</p>
+      <div class="confirm" id="confirmBar"><span id="confirmMsg"></span><button class="btn primary" id="confirmYes">Run anyway</button><button class="btn" id="confirmNo">Cancel</button></div>
+    </div>
+    <div id="budgetBox">
+      <h3>Money <span style="text-transform:none;letter-spacing:0">(estimates)</span></h3>
+      <div class="money" id="spend">$0.00</div>
+      <div class="hl" id="budgetLine" style="font-size:14px"></div>
+      <div class="meter" id="meter"><b style="width:0"></b></div>
+      <table class="rates" id="rates"></table>
+      <p class="note">Estimates: warm worker time (cold start, generation, and the idle timeout after the last request) × the GPU price per hour. The budget is shared with the command-line runs through <code>ae/spend.py</code>. The account balance itself is only visible to the authors.</p>
+    </div>
+  </section>
+  </section>
+
+  <div class="ctl">
+    <div class="field"><span class="lbl">Split</span><div class="seg" data-key="split"><button data-v="synth">Synth</button><button data-v="real">Real</button></div></div>
+    <div class="field"><span class="lbl">Binary</span><div class="seg" data-key="setting"><button data-v="stripped">Stripped</button><button data-v="unstripped">Unstripped</button></div></div>
+    <div class="field"><span class="lbl">Opt</span><div class="seg" data-key="opt"><button data-v="O0">-O0</button><button data-v="O2">-O2</button></div></div>
+    <div class="field picker"><span class="lbl">Function</span>
+      <div style="display:flex;gap:6px"><input id="fnSearch" type="search" placeholder="name, path or #id" autocomplete="off"><button class="btn" id="randomBtn" title="random function with Ghidra output for this setting">Random</button></div>
+      <div class="plist" id="fnList" role="listbox"></div>
+    </div>
+    <div class="field"><span class="lbl">Candidates</span><div class="seg" data-key="n"><button data-v="1">1</button><button data-v="8">8</button><button data-v="16">16</button><button data-v="32">32</button></div></div>
+    <button class="btn primary" id="runBtn" style="min-height:32px;padding:5px 20px">Run</button>
+    <div class="params" id="params"></div>
+  </div>
+
+  <h1 id="h1">Pick a function and press Run.</h1>
+  <p class="lede" id="lede"></p>
+  <section class="top">
+    <div><h2 id="liveH">This run</h2>
+      <div class="lh"><span>Method</span><span>Pick</span><span>Outcome</span><span>Edit distance to source</span><span>Byte distance to binary</span></div>
+      <div class="lu" id="lineup"><div class="empty">The picks appear here once every candidate is evaluated. No learned reranker runs here; it is in the stored results.</div></div></div>
+    <div><h2 id="storedH">Stored paper run</h2>
+      <div class="lu st"><div class="lh"><span>Method</span><span>Pick</span><span>Outcome</span><span>Edit distance to source</span></div><div id="stored"><div class="empty">–</div></div></div>
+      <p class="note" id="storedNote"></p></div>
+  </section>
+  <div class="strip" id="strip"></div>
+  <div class="legend"><span><i style="background:var(--pass)"></i>passes I/O</span><span><i style="background:var(--fail)"></i>fails I/O</span><span><i style="background:var(--ce)"></i>does not compile</span><span><i style="background:var(--acc);opacity:.5"></i>generating</span><span>Bold: picked by some method · <b style="color:var(--acc);font-size:10px">B</b> byte-exact</span></div>
+  <div class="cinfo" id="cinfo"></div>
+  <section class="cmp">
+    <div><div class="ph" id="leftTabs"><button data-t="src" class="on">Original source</button><button data-t="gh">Ghidra input</button><button data-t="prompt">Prompt sent</button><button data-t="hx">Hex-Rays</button></div><pre class="code" id="leftCode"></pre></div>
+    <div><div class="ph" id="rightTabs"><button data-t="cand" class="on">Candidate</button><button data-t="diff">Diff vs source</button><button data-t="asm">Asm diff</button><button data-t="err">Compiler output</button><span class="r" id="candHead"></span></div><pre class="code" id="rightCode"></pre></div>
+  </section>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? "–" : Number(x).toFixed(d);
+const mmss = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const nowS = () => Date.now() / 1000;
+const dur = (s) => s >= 60 && s % 60 === 0 ? `${s / 60} min` : s >= 60 ? mmss(s) : `${s} s`;
+const S = {model: "1.3b", split: "synth", setting: "stripped", opt: "O0", n: "8", fn: null, row: null};
+let cfg = null, ep = null, clockOff = 0, functions = [], fnInfo = null, stored = null;
+let R = null;  // the current run
+let pendingConfirm = null;
+
+// ---------- C / asm colouring ----------
+const C_KW = new Set("if else for while do switch case default break continue return goto sizeof typedef struct union enum static extern const volatile register inline restrict".split(" "));
+const C_TY = /^(void|char|short|int|long|float|double|signed|unsigned|_Bool|bool|size_t|u?int(8|16|32|64)_t|uintptr_t|intptr_t|FILE|undefined\d*|byte|uchar|ushort|uint|ulong|ulonglong|longlong|code|dword|qword|word)$/;
+const TOK = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(^[ \t]*#[^\n]*)|\b(0x[0-9a-fA-F]+[uUlL]*|\d+\.?\d*(?:[eE][-+]?\d+)?[uUlLfF]*)\b|\b([A-Za-z_]\w*)\b(\s*\()?/gm;
+function hl(src) {
+  let out = "", last = 0, m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const t = esc(m[0]);
+    if (m[1]) out += `<span class="t-cm">${t}</span>`;
+    else if (m[2]) out += `<span class="t-str">${t}</span>`;
+    else if (m[3]) out += `<span class="t-pp">${t}</span>`;
+    else if (m[4]) out += `<span class="t-num">${t}</span>`;
+    else { const w = m[5], rest = esc(m[6] || ""); out += (C_KW.has(w) ? `<span class="t-kw">${w}</span>` : C_TY.test(w) ? `<span class="t-ty">${w}</span>` : m[6] ? `<span class="t-fn">${w}</span>` : w) + rest; }
+    last = TOK.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+function diffLines(a, b) {
+  const A = a.split("\n").map((s) => s.replace(/\s+$/, "")), B = b.split("\n").map((s) => s.replace(/\s+$/, ""));
+  const n = A.length, m = B.length;
+  if (n * m > 4e6) return null;
+  const L = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (A[i] === B[j]) { out.push([" ", A[i]]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) out.push(["-", A[i++]]); else out.push(["+", B[j++]]); }
+  while (i < n) out.push(["-", A[i++]]); while (j < m) out.push(["+", B[j++]]);
+  return out;
+}
+function renderDiff(a, b, la, lb) {
+  const d = diffLines(a, b); if (!d) return esc("(too large to diff)");
+  return `<span class="t-cm">--- ${esc(la)}\n+++ ${esc(lb)}</span>\n` + d.map(([k, s]) => `<span class="dl ${k === "+" ? "add" : k === "-" ? "del" : ""}"><span class="g">${k === " " ? "" : k}</span>${esc(s)}</span>`).join("");
+}
+const sourcePart = (t) => { const k = t.indexOf("// Source\n"); return k >= 0 ? t.slice(k + 10) : t; };
+
+// ---------- controls / URL ----------
+function syncSegs() {
+  document.querySelectorAll(".seg").forEach((seg) => seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S[seg.dataset.key] === b.dataset.v))));
+}
+function writeHash() {
+  const h = new URLSearchParams({model: S.model, split: S.split, setting: S.setting, opt: S.opt, n: S.n});
+  if (S.fn != null) h.set("fn", S.fn);
+  history.replaceState(null, "", "#" + h.toString());
+}
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  for (const k of ["model", "split", "setting", "opt", "n"]) if (h.get(k)) S[k] = h.get(k);
+  if (h.get("fn")) S.fn = +h.get("fn");
+  if (h.get("row")) S.row = +h.get("row");   // test-set row_index, as the results browser links it
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".seg button"); if (!b || b.disabled) return;
+  const key = b.parentElement.dataset.key, prev = S[key];
+  S[key] = b.dataset.v; syncSegs(); writeHash();
+  if (key === "split" && prev !== S.split) { S.fn = null; loadFunctions(); }
+  else if (key === "setting" || key === "opt" || key === "model") { if (key !== "model") loadFunction(); else { loadStored(); renderEndpoint(); } renderList(); }
+});
+const settingKey = () => `${S.setting}-${S.opt}`;
+async function loadFunctions() {
+  functions = await (await fetch(`/api/functions?split=${S.split}`)).json();
+  if (S.row != null) { const f = functions.find((x) => x.row_index === S.row); S.row = null; if (f) { S.fn = f.id; writeHash(); } }
+  if (S.fn == null || !functions[S.fn]) pickRandom(); else loadFunction();
+  renderList();
+}
+function filtered() {
+  const q = $("fnSearch").value.trim().toLowerCase();
+  if (/^#\d+$/.test(q)) return functions.filter((f) => f.id === +q.slice(1));
+  return functions.filter((f) => !q || f.fname.toLowerCase().includes(q) || (f.path || "").toLowerCase().includes(q));
+}
+let hlIndex = 0;
+function renderList() {
+  const items = filtered().slice(0, 300), sk = settingKey();
+  $("fnList").innerHTML = items.map((f, k) => `<div class="pi${k === hlIndex ? " hl" : ""}" data-id="${f.id}" role="option"><span class="id">#${f.id}</span><span><div class="nm">${esc(f.fname)}</div><div class="pt">${esc(f.path || "")}</div></span><span class="meta">${f.n_lines} lines · ${f.n_tests ?? "?"} tests${f.has.includes(sk) ? "" : `<br><span style="color:var(--ce)">no ${sk} input</span>`}</span></div>`).join("") || `<div class="pi"><span></span><span class="pt">no match</span><span></span></div>`;
+}
+$("fnSearch").addEventListener("focus", () => { $("fnList").classList.add("open"); renderList(); });
+$("fnSearch").addEventListener("input", () => { hlIndex = 0; $("fnList").classList.add("open"); renderList(); });
+$("fnSearch").addEventListener("keydown", (e) => {
+  const items = filtered().slice(0, 300);
+  if (e.key === "ArrowDown") { hlIndex = Math.min(hlIndex + 1, items.length - 1); renderList(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { hlIndex = Math.max(hlIndex - 1, 0); renderList(); e.preventDefault(); }
+  else if (e.key === "Enter" && items[hlIndex]) choose(items[hlIndex].id);
+  else if (e.key === "Escape") $("fnList").classList.remove("open");
+});
+$("fnList").addEventListener("mousedown", (e) => { const it = e.target.closest(".pi[data-id]"); if (it) choose(+it.dataset.id); });
+document.addEventListener("click", (e) => { if (!e.target.closest(".picker")) $("fnList").classList.remove("open"); });
+function choose(id) { S.fn = id; $("fnList").classList.remove("open"); $("fnSearch").value = ""; hlIndex = 0; writeHash(); loadFunction(); }
+function pickRandom() {
+  const ok = functions.filter((f) => f.has.includes(settingKey())), pool = ok.length ? ok : functions;
+  choose(pool[Math.floor(Math.random() * pool.length)].id);
+}
+$("randomBtn").onclick = pickRandom;
+
+async function loadFunction() {
+  if (S.fn == null) return;
+  fnInfo = await (await fetch(`/api/function?split=${S.split}&fn_id=${S.fn}&setting=${S.setting}&opt=${S.opt}`)).json();
+  if (!R || R.fn !== S.fn) {
+    $("h1").innerHTML = `<code>${esc(fnInfo.fname)}</code>: press Run to decompile it live.`;
+    $("lede").innerHTML = `Test-set #${S.fn} (row ${fnInfo.row_index}) · ${S.split === "synth" ? "Synth" : "Real"}-${S.opt} · ${S.setting} · ${fnInfo.n_tests ?? "?"} I/O tests · <span class="mono" style="font-size:12px">${esc(fnInfo.path || "")}</span>`;
+  }
+  renderLeft(); loadStored();
+}
+async function loadStored() {
+  stored = null; renderStored();
+  if (S.fn == null) return;
+  try { stored = await (await fetch(`/api/stored?model=${S.model}&split=${S.split}&setting=${S.setting}&opt=${S.opt}&fn_id=${S.fn}`)).json(); } catch (e) { stored = {}; }
+  renderStored();
+}
+
+// ---------- endpoint panel: live session, tear down, spend ----------
+const label = (m) => (cfg && cfg.models[m] && cfg.models[m].label) || m;
+async function pollEndpoints() {
+  try {
+    const j = await (await fetch("/api/endpoints")).json();
+    clockOff = nowS() - j.now; ep = j;
+  } catch (e) { ep = ep && {...ep, unreachable: true}; }
+  renderEndpoint();
+}
+const srvNow = () => nowS() - clockOff;
+const sessLeft = (s) => s && s.session_until ? s.session_until - srvNow() : 0;
+function phase(m) {
+  const s = ep && ep.models[m]; if (!s) return {p: "none"};
+  const now = srvNow(), w = (s.health && s.health.workers) || {};
+  if (s.starting_since) return {p: "starting", t: now - s.starting_since, s};
+  if (s.inflight) return {p: "busy", s};
+  if (s.billed_until && s.billed_until > now) return {p: sessLeft(s) > 0 ? "ready" : "stopping", t: s.billed_until - now, s};
+  if ((w.idle || 0) + (w.running || 0) > 0) return {p: "up-elsewhere", s};
+  if ((w.initializing || 0) > 0) return {p: "init-elsewhere", s};
+  return {p: "cold", s};
+}
+const usd = (x) => x == null ? "–" : `$${x.toFixed(2)}`;
+function renderEndpoint() {
+  if (!cfg) return;
+  if (!cfg.remote) {
+    $("epTitle").textContent = "Local vLLM";
+    $("stBig").innerHTML = Object.entries(cfg.models).map(([m, v]) => `<span style="margin-right:16px"><span class="dot ${cfg.up[m] ? "ready" : "cold"}"></span> ${esc(v.label)} ${cfg.up[m] ? "ready" : "offline"}</span>`).join("");
+    $("stHealth").textContent = "Models served by local vLLM (live_ctl.sh start-vllm): no endpoint, no cost.";
+    $("epActs").style.display = "none"; $("tdNote").style.display = "none"; $("budgetBox").style.display = "none";
+    return;
+  }
+  const m = S.model, P = phase(m), s = P.s || {}, L = label(m), sl = sessLeft(s);
+  $("epTitle").textContent = `Hosted endpoint · ${L}${s.endpoint_id ? " · " + s.endpoint_id : ""}`;
+  let big = "";
+  if (P.p === "starting") big = `<span class="dot starting"></span> Starting ${esc(L)}… <span class="t">${mmss(P.t)}</span> <span class="mute" style="font-size:14px">(${esc(s.cold_hint)})</span>`;
+  else if (P.p === "busy") big = `<span class="dot busy"></span> Ready · ${s.inflight_kinds && s.inflight_kinds.run ? "generating" : "warm-up request in flight"}`;
+  else if (P.p === "ready") big = `<span class="dot ready"></span> Ready`;
+  else if (P.p === "stopping") big = `<span class="dot stopping"></span> Torn down · worker stops within <span class="t">${mmss(P.t)}</span>`;
+  else if (P.p === "up-elsewhere") big = `<span class="dot ready"></span> Worker up <span class="mute" style="font-size:14px">(started outside this page)</span>`;
+  else if (P.p === "init-elsewhere") big = `<span class="dot starting"></span> A worker is starting <span class="mute" style="font-size:14px">(started outside this page)</span>`;
+  else big = `<span class="dot cold"></span> Cold <span class="mute" style="font-size:14px">· starting takes ${esc(s.cold_hint || "a few minutes")}</span>`;
+  $("stBig").innerHTML = big;
+  const h = s.health, w = (h && h.workers) || {}, j = (h && h.jobs) || {};
+  let hl = h ? `Runpod health: workers <b>${w.initializing || 0}</b> initializing · <b>${w.idle || 0}</b> idle · <b>${w.running || 0}</b> running${w.throttled ? ` · <b>${w.throttled}</b> throttled (waiting for a GPU)` : ""}${w.unhealthy ? ` · <b>${w.unhealthy}</b> unhealthy` : ""} · jobs <b>${j.inQueue || 0}</b> in queue · <b>${j.inProgress || 0}</b> in progress`
+             : `Runpod health: ${esc(s.health_error || "not available")}`;
+  if (s.last_cold_start_s) hl += ` · last cold start ${mmss(s.last_cold_start_s)}`;
+  if (P.p === "stopping") hl += `<br>This page sends no more requests; Runpod stops the worker ${dur(cfg.idle_timeout_s)} after the last one (the reviewer key cannot stop it directly).`;
+  if (ep.unreachable) hl += ` · <span style="color:var(--fail)">live lab server unreachable</span>`;
+  $("stHealth").innerHTML = hl;
+  const ours = s.inflight || 0, warn = [];
+  if ((j.inQueue || 0) + (j.inProgress || 0) > ours) warn.push(`${(j.inQueue || 0) + (j.inProgress || 0) - ours} request(s) at the endpoint are not from this page${j.inQueue ? ` (${j.inQueue} in queue)` : ""}. The endpoint runs one worker, so another reviewer's run goes first and yours waits.`);
+  $("stWarn").innerHTML = warn.map((x) => `<div class="warn">${esc(x)}</div>`).join("");
+  // session controls
+  const live = sl > 0;
+  $("startBtn").hidden = live; $("startBtn").disabled = P.p === "starting";
+  $("startBtn").textContent = P.p === "starting" ? "Starting…" : `Start live session (${dur(cfg.session_s)})`;
+  $("extendBtn").hidden = !live;
+  $("tdBtn").disabled = !live && !["ready", "busy", "starting"].includes(P.p);
+  $("sessT").innerHTML = live ? `Session: <b>${mmss(sl)}</b> left` : "";
+  let note = sessNote;
+  if (live) {
+    const next = Math.max(0, cfg.keepwarm_ping_s - (srvNow() - (s.last_request_end || 0)));
+    note = `${P.p === "ready" ? `next keep-warm ping in ${mmss(next)} · ` : ""}a 1-token ping every ${dur(cfg.keepwarm_ping_s)} while this page is open`;
+  }
+  $("kwNote").textContent = note || "";
+  // money (estimates)
+  const spent = ep.spend_usd || 0, bud = ep.budget_usd, left = ep.left_usd;
+  $("spend").innerHTML = `${usd(spent)} <span class="mute" style="font-size:14px;font-weight:400">estimated spend this session</span>`;
+  $("meter").className = "meter" + (ep.over_budget ? " over" : "");
+  $("meter").firstElementChild.style.width = `${Math.max(0, Math.min(100, 100 * (bud - left) / bud))}%`;
+  $("budgetLine").innerHTML = ep.over_budget ? `<span style="color:var(--fail)">Budget used up (estimate)</span>: the session ends and each Run asks first.`
+    : `Budget left <b>${usd(left)}</b> of ${usd(bud)} (estimate, shared with the command-line runs)`;
+  $("rates").innerHTML = Object.entries(ep.models).map(([mm, x]) => `<tr><td>${esc(label(mm))} · $${fmt(x.price_per_hour, 2)}/h</td><td>${mmss(x.warm_seconds)} warm</td><td>${usd(x.spend_usd)}</td></tr>`).join("");
+}
+let sessNote = "", hiddenSince = null;
+const lastPing = {};
+function sessionTick() {
+  if (!cfg || !cfg.remote || !ep) return;
+  if (document.visibilityState !== "visible" && hiddenSince && nowS() - hiddenSince > cfg.hidden_teardown_s) {
+    for (const m of Object.keys(ep.models)) if (sessLeft(ep.models[m]) > 0) teardown(m, `Session torn down: the tab was hidden for more than ${dur(cfg.hidden_teardown_s)}.`);
+    return;
+  }
+  for (const m of Object.keys(ep.models)) {
+    const P = phase(m), s = P.s;
+    if (sessLeft(s) <= 0 || ep.over_budget) continue;
+    if (["ready", "up-elsewhere"].includes(P.p) && srvNow() - (s.last_request_end || 0) >= cfg.keepwarm_ping_s && nowS() - (lastPing[m] || 0) > 10) {
+      lastPing[m] = nowS();
+      post("/api/ping", {model: m}).then(pollEndpoints);
+    }
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") hiddenSince = nowS();
+  else { if (hiddenSince && nowS() - hiddenSince > (cfg ? cfg.hidden_teardown_s : 300)) sessionTick(); hiddenSince = null; }
+  pollEndpoints();
+});
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json(); j._status = r.status; return j;
+}
+function askConfirm(msg, fn) {
+  pendingConfirm = fn; $("confirmMsg").textContent = msg; $("confirmBar").classList.add("on");
+}
+$("confirmNo").onclick = () => { pendingConfirm = null; $("confirmBar").classList.remove("on"); };
+$("confirmYes").onclick = () => { const f = pendingConfirm; pendingConfirm = null; $("confirmBar").classList.remove("on"); if (f) f(); };
+async function startSession(confirm) {
+  const m = S.model;
+  const j = await post("/api/session", {model: m, action: "start", confirm_over_budget: !!confirm});
+  if (j.over_budget) return askConfirm(`${j.error}. Start ${label(m)} anyway?`, () => startSession(true));
+  sessNote = ""; await pollEndpoints();
+}
+async function teardown(m, note) {
+  await post("/api/session", {model: m, action: "teardown"});
+  sessNote = note || "Torn down: no more requests from this page."; await pollEndpoints();
+}
+$("startBtn").onclick = () => startSession(false);
+$("extendBtn").onclick = async () => { await post("/api/session", {model: S.model, action: "extend"}); pollEndpoints(); };
+$("tdBtn").onclick = () => teardown(S.model);
+
+// ---------- run ----------
+$("runBtn").onclick = () => startRun(false);
+async function startRun(confirm) {
+  if (S.fn == null || (R && !R.ended)) return;
+  const body = {model: S.model, split: S.split, setting: S.setting, opt: S.opt, fn_id: S.fn, n: +S.n, confirm_over_budget: !!confirm};
+  const j = await post("/api/run", body);
+  if (j.over_budget) return askConfirm(`${j.error}. Run ${label(S.model)} anyway?`, () => startRun(true));
+  if (j.error) { $("cinfo").innerHTML = `<span class="err">${esc(j.error)}</span>`; return; }
+  const n = body.n;
+  R = {id: j.run_id, fn: S.fn, model: S.model, n, t0: performance.now(), ttft: null, prompt: "", refAsm: "", cands: Array.from({length: n}, (_, i) => ({i, text: "", final: null, ntok: 0, done: false, compile: null, io: null})),
+       rerank: null, summary: null, ended: false, sel: 0, error: null, params: null, cold: false};
+  $("runBtn").disabled = true;
+  $("h1").innerHTML = `<code>${esc(fnInfo.fname)}</code>: generating ${n} candidate${n > 1 ? "s" : ""} with ${esc(label(S.model))}…`;
+  renderAll();
+  const es = new EventSource(`/api/stream/${j.run_id}`);
+  const on = (k, f) => es.addEventListener(k, (e) => { f(JSON.parse(e.data)); dirty = true; });
+  on("prompt", (d) => { R.prompt = d.text; R.params = d; $("params").innerHTML = `T=${d.temperature} · top_p=${d.top_p} · max_tokens=${d.max_tokens} · n=${d.n}<br>${esc(d.config)}`; renderLeft(); });
+  on("endpoint", (d) => { R.cold = d.cold; pollEndpoints(); });
+  on("token", (d) => { const c = R.cands[d.i]; if (R.ttft == null) { R.ttft = (performance.now() - R.t0) / 1000; pollEndpoints(); } c.text += d.delta; c.ntok = d.n_tokens; });
+  on("done_gen", (d) => { const c = R.cands[d.i]; Object.assign(c, {final: d.text, ntok: d.n_tokens, done: true, finish: d.finish_reason, tps: d.tok_per_s, lp: d.logprob_lp}); });
+  on("compile", (d) => { const c = R.cands[d.i]; c.compile = d.ok; c.stderr = d.stderr_tail; });
+  on("io", (d) => { const c = R.cands[d.i]; c.io = d.pass; c.passed = d.passed; c.total = d.total; c.run_failed = d.run_failed; });
+  on("ref_asm", (d) => { R.refAsm = d.text; });
+  on("bytedist", (d) => { const c = R.cands[d.i]; Object.assign(c, {dist: d.score, exact: d.exact, asm: d.gen_asm, cdist: d.c_dist, eval_s: d.eval_s}); });
+  on("rerank", (d) => { R.rerank = d; R.sel = d.pick; });
+  on("summary", (d) => { R.summary = d; });
+  on("error", (d) => { R.error = d.message; });
+  on("end", () => { es.close(); R.ended = true; $("runBtn").disabled = false; pollEndpoints(); });
+  es.onerror = () => { if (es.readyState === 2) { R.ended = true; $("runBtn").disabled = false; } };
+}
+let dirty = false;
+function frame() { if (dirty && R) { dirty = false; renderAll(); } requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+setInterval(() => { if (R && !R.ended) renderCinfo(); }, 250);
+
+const cstatus = (c) => !c || c.compile === null ? (c && c.done ? "evalg" : "gen") : c.compile === false ? "ce" : c.io ? "pass" : "fail";
+const ctext = (c) => !c ? "–" : c.compile === null ? (c.done ? "evaluating" : "generating") : c.compile === false ? "compile error" : c.io ? "I/O pass" : (c.run_failed ? "run error" : "I/O fail");
+function liveMethods() {
+  if (!R) return [];
+  const n = R.n, ms = [{id: "n1", name: "N=1", sub: "first sample", key: 0}];
+  const allEval = R.cands.every((c) => c.compile !== null);
+  const pass = R.cands.filter((c) => c.io);
+  ms.push({id: "oracle", name: `Oracle@${n}`, sub: allEval ? `${pass.length} of ${n} pass` : "after evaluation", key: allEval ? (pass.length ? pass[0].i : null) : undefined, oracle: true});
+  if (n > 1) {
+    if (!R.rerank || R.rerank.lp_order) ms.push({id: "lp", name: "Log Prob", sub: "length-penalised", key: R.rerank ? R.rerank.lp_pick : undefined});
+    ms.push({id: "bd", name: "Byte Dist", sub: "lowest byte distance", key: R.rerank ? R.rerank.pick : undefined});
+  }
+  return ms;
+}
+function bar(x) { return `<i><b style="width:${Math.max(0, Math.min(1, x ?? 0)) * 100}%"></b></i>`; }
+function renderLineup() {
+  if (!R) return;
+  $("liveH").textContent = `This run · ${label(R.model)} · N=${R.n}`;
+  $("lineup").innerHTML = liveMethods().map((m) => {
+    if (m.key === undefined) return `<div class="row"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k mute">…</span><span class="s mute">${m.id === "n1" ? ctext(R.cands[0]) : "waiting"}</span><span></span><span></span></div>`;
+    if (m.key === null) return `<div class="row"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k">–</span><span class="s fail">none passes</span><span></span><span></span></div>`;
+    const c = R.cands[m.key];
+    return `<button class="row${R.sel === m.key ? " on" : ""}" data-k="${m.key}"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k">#${m.key}</span><span class="s ${cstatus(c)}">${ctext(c)}${c.exact ? ` <span style="color:var(--acc)">· BM</span>` : ""}</span>` +
+      `<span class="bars">${c.cdist == null ? "<i></i><span>–</span>" : bar(c.cdist) + `<span>${fmt(c.cdist)}</span>`}</span><span class="bars">${c.dist == null ? "<i></i><span>–</span>" : bar(c.dist) + `<span>${fmt(c.dist, 3)}</span>`}</span></button>`;
+  }).join("");
+}
+$("lineup").onclick = (e) => { const r = e.target.closest(".row[data-k]"); if (r) { R.sel = +r.dataset.k; renderAll(); } };
+function renderStored() {
+  const st = stored;
+  if (!st || !st.methods) {
+    $("storedH").textContent = "Stored paper run";
+    $("stored").innerHTML = `<div class="empty">${st === null ? "loading…" : `No stored ${esc(label(S.model))} N=32 run for this function and setting in the results index.`}</div>`;
+    $("storedNote").textContent = ""; updateBrowseLink(); return;
+  }
+  $("storedH").textContent = `Stored paper run · ${st.split} · N=${st.n} · ` + (st.io_not_run ? `${st.n_comp} of ${st.n} compile` : `${st.n_pass} of ${st.n} pass`);
+  const out = (x) => x.io ? ["pass", "I/O pass"] : x.comp ? (st.io_not_run ? ["", "compiles"] : ["fail", "I/O fail"]) : ["ce", "compile error"];
+  $("stored").innerHTML = st.methods.map((m) => {
+    const [cls, txt] = out(m);
+    const name = m.label === "Decaf ReRanker" ? ["ReRanker", "learned, 32B"] : m.label === "Byte Dist" ? ["Byte Dist", ""] : m.label === "Log Prob" ? ["Log Prob", ""] : m.id === "oracle" ? [m.label, "any candidate"] : [m.label, "first sample"];
+    return `<div class="row" style="cursor:default"><span class="m">${esc(name[0])}${name[1] ? `<small>${esc(name[1])}</small>` : ""}</span><span class="k">${m.key == null ? "–" : "#" + esc(m.key)}</span><span class="s ${cls}">${m.id === "oracle" && !m.io && !st.io_not_run ? "none passes" : txt}${m.bm ? ` <span style="color:var(--acc)">· BM</span>` : ""}</span><span class="bars">${m.cd == null ? "<i></i><span>–</span>" : bar(m.cd) + `<span>${fmt(m.cd)}</span>`}</span></div>`;
+  }).join("");
+  $("storedNote").innerHTML = (st.io_not_run ? "The stored evaluation of this split did not run the I/O tests (skip_execution in its eval config); the live run does. " : "") + `The paper's ${st.n} stored candidates for this function (a different random draw). <a href="${esc(browseHref())}" target="_blank" rel="noopener">Open in the results browser ↗</a>`;
+  updateBrowseLink();
+}
+function browseHref() {
+  const base = (cfg && cfg.browse_url) || "http://127.0.0.1:8775/";
+  if (stored && stored.view) return `${base}#${new URLSearchParams({m: stored.model, s: stored.setting, sp: stored.split, p: stored.pool, f: stored.fid})}`;
+  return base;
+}
+function updateBrowseLink() { $("browseLink").href = browseHref(); }
+function renderStrip() {
+  if (!R) { $("strip").innerHTML = ""; return; }
+  const picks = new Set(liveMethods().map((m) => m.key).filter((k) => k != null));
+  $("strip").style.display = R.n > 1 ? "" : "none";
+  $("strip").innerHTML = R.cands.map((c) => `<button class="cb ${cstatus(c)}${c.i === R.sel ? " on" : ""}${picks.has(c.i) && R.rerank ? " pk" : ""}" data-k="${c.i}" title="#${c.i} · ${ctext(c)} · ${c.ntok} tokens${c.dist != null ? " · byte " + fmt(c.dist, 3) : ""}">${c.i}${c.exact ? `<span class="bmk">B</span>` : ""}</button>`).join("");
+}
+$("strip").onclick = (e) => { const b = e.target.closest(".cb"); if (b) { R.sel = +b.dataset.k; renderAll(); } };
+function renderCinfo() {
+  if (!R) return;
+  const c = R.cands, n = R.n, el = (performance.now() - R.t0) / 1000;
+  const gen = c.filter((x) => x.done).length, ev = c.filter((x) => x.compile !== null).length, comp = c.filter((x) => x.compile).length, io = c.filter((x) => x.io).length;
+  let h = `<span><span class="v">${gen}/${n}</span> generated</span><span><span class="v">${ev}/${n}</span> evaluated</span><span><span class="v">${comp}/${ev}</span> compile</span><span><span class="v">${io}/${ev}</span> pass I/O</span>`;
+  if (R.ttft != null) h += `<span>first token <span class="v">${R.ttft.toFixed(1)} s</span>${R.cold ? " (cold start)" : ""}</span>`;
+  else if (!R.ended) h += `<span class="mute">waiting for the first token · ${mmss(el)}${R.cold ? " · the worker is starting" : ""}</span>`;
+  if (R.summary) { const T = R.summary.timings; h += `<span class="mute">generation ${T.gen_end_s}s · evaluation ${T.eval_end_s}s · rerank ${(T.rerank_s * 1000).toFixed(0)} ms · total ${T.total_s}s</span>`;
+    if (R.summary.left_usd != null) h += `<span>estimated spend this session <span class="v">${usd(R.summary.spend_usd)}</span> · budget left <span class="v">${usd(R.summary.left_usd)}</span> (estimates)</span>`; }
+  else if (!R.ended && R.ttft != null) h += `<span class="mute">${gen < n ? "generating" : "evaluating"} · ${el.toFixed(1)} s</span>`;
+  if (R.error) h += `<span class="err">error: ${esc(R.error)}</span>`;
+  $("cinfo").innerHTML = h;
+}
+function renderHeadline() {
+  if (!R || !fnInfo) return;
+  if (!R.summary) return;
+  const S2 = R.summary, ms = liveMethods().filter((m) => !m.oracle && m.key != null);
+  const ok = ms.filter((m) => R.cands[m.key].io).map((m) => m.name), bad = ms.filter((m) => !R.cands[m.key].io).map((m) => m.name);
+  const and = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+  $("h1").innerHTML = `<code>${esc(fnInfo.fname)}</code>: ${S2.n_io} of ${S2.n} fresh candidates are correct.` + (R.n > 1 ? ` ${ok.length ? esc(and(ok)) + (ok.length === 1 ? " picks" : " pick") + " a correct one" : "No method picks a correct one"}${ok.length && bad.length ? "; " + esc(and(bad)) + (bad.length === 1 ? " does" : " do") + " not." : "."}` : "");
+}
+let leftTab = "src", rightTab = "cand";
+$("leftTabs").onclick = (e) => { const b = e.target.closest("button"); if (b) { leftTab = b.dataset.t; renderLeft(); } };
+$("rightTabs").onclick = (e) => { const b = e.target.closest("button"); if (b) { rightTab = b.dataset.t; renderRight(true); } };
+function renderLeft() {
+  $("leftTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.t === leftTab));
+  let t = "";
+  if (fnInfo) {
+    if (leftTab === "src") t = hl(fnInfo.source);
+    else if (leftTab === "gh") t = fnInfo.ghidra_source ? hl((fnInfo.ghidra_header || "").trim() + "\n\n" + fnInfo.ghidra_source.trim()) : esc(`(no ${settingKey()} Ghidra output for this function)`);
+    else if (leftTab === "prompt") t = R && R.prompt && R.fn === S.fn ? esc(R.prompt) : esc("(the exact prompt appears here when a run starts)");
+    else t = fnInfo.hexrays ? hl(fnInfo.hexrays) : esc("(no Hex-Rays output stored)");
+  }
+  $("leftCode").innerHTML = t;
+}
+let lastRight = "";
+function renderRight(force) {
+  $("rightTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.t === rightTab));
+  const pre = $("rightCode");
+  if (!R) { pre.innerHTML = esc("(candidates stream here)"); $("candHead").textContent = ""; return; }
+  const c = R.cands[R.sel], text = c.final ?? c.text;
+  $("candHead").textContent = `#${c.i} · ${c.ntok} tokens${c.tps ? ` · ${c.tps} tok/s` : ""}${c.lp != null ? ` · log-prob ${fmt(c.lp, 3)}` : ""}${c.eval_s != null ? ` · evaluated in ${c.eval_s} s` : ""}`;
+  let h;
+  if (rightTab === "cand") h = text ? hl(text) : esc(c.done ? "(empty)" : "(waiting for tokens)");
+  else if (rightTab === "diff") h = renderDiff(fnInfo.source, sourcePart(text), "original source", `candidate #${c.i} (// Source part)`);
+  else if (rightTab === "asm") h = c.asm || R.refAsm ? renderDiff(R.refAsm || "", c.asm || "", "reference disassembly", `candidate #${c.i} disassembly`) : esc(c.compile === false ? "(did not compile)" : "(waiting for evaluation)");
+  else h = esc(c.compile == null ? "(waiting for evaluation)" : (c.stderr || "(no compiler output)"));
+  if (!force && h === lastRight) return;
+  const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+  pre.innerHTML = h; lastRight = h;
+  if (stick && rightTab === "cand" && !c.done) pre.scrollTop = pre.scrollHeight;
+}
+function renderAll() { renderLineup(); renderStrip(); renderCinfo(); renderHeadline(); renderRight(); }
+
+// ---------- boot ----------
+(async function boot() {
+  readHash();
+  cfg = await (await fetch("/api/config")).json();
+  const ms = Object.keys(cfg.models);
+  $("modelSeg").innerHTML = ms.map((m) => `<button data-v="${m}">${esc(cfg.models[m].label)}</button>`).join("");
+  if (!ms.includes(S.model)) S.model = ms.includes("1.3b") ? "1.3b" : ms[0];
+  $("barNote").textContent = cfg.remote ? "hosted endpoints · generation remote, evaluation and reranking on this machine" : "local vLLM";
+  $("params").textContent = `T=${cfg.temperature} · top_p=${cfg.top_p} · paper config per model`;
+  syncSegs(); writeHash(); updateBrowseLink();
+  await pollEndpoints();
+  setInterval(() => { if (document.visibilityState === "visible" || (ep && Object.values(ep.models).some((s) => sessLeft(s) > 0))) pollEndpoints(); }, 2000);
+  setInterval(() => { renderEndpoint(); sessionTick(); }, 1000);
+  renderRight();
+  await loadFunctions();
+})();
+</script>
+</body>
+</html>
