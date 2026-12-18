@@ -4,11 +4,11 @@
 
 This repository contains the code, configurations, and scripts for reproducing the experiments in our paper.
 
-> **Note:** Models and data are hosted on HuggingFace under `decaf-usenix/`
-> (anonymized) due to size: Decaf-Gen-{1.3b, 6.7b, 22b}, two 32B rerankers,
-> ExeBench test sets, and the Juliet vulnerability-detection dataset. The
-> provided download script fetches whichever subset you need (full set is
-> over 200 GB)
+> **Artifact evaluation:** start with [`ae/README.md`](ae/README.md). It covers setup, the claims, the
+> commands that check each one, expected outputs and run times.
+>
+> Models are public on Hugging Face under `Decaf-Decompile/` (Decaf-Gen-{1.3b, 6.7b, 22b} and two 32B rerankers);
+> no token is needed.
 
 ---
 
