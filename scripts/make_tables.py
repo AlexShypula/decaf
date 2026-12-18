@@ -35,6 +35,8 @@ def scan_eval(path):
                 cands = [res[k] for k in keys[:N]]
                 t = tot[N]
                 t["Acc"] += any(r.get("io_correct", False) for r in cands)
+                # opt-in OR rule (--acc-rule or): io_correct or byte-identical object (eval_rerank.py's field)
+                t["AccOR"] += any(r.get("io_correct", False) or r.get("object_exact_match", False) for r in cands)
                 t["Comp"] += any(not r.get("compilation_failed", True) for r in cands)
                 for b in BM_FIELDS:
                     t[b] += any(r.get(b, False) for r in cands)
@@ -56,6 +58,7 @@ def scan_rerank(path):
                 continue
             picked += 1
             t["Acc"] += truthy(r.get("io_correct"))
+            t["AccOR"] += truthy(r.get("io_correct")) or truthy(r.get("object_exact_match"))
             t["Comp"] += not r.get("compilation_failed", True)
             for b in BM_FIELDS:
                 t[b] += truthy(r.get(b))
@@ -86,8 +89,13 @@ def scan(job):
     return path, SCANNERS[kind](path)
 
 
+ACC_RULE = "io"  # "io" = paper rule; "or" = io_correct OR object_exact_match (set by --acc-rule)
+
+
 def value_of(cell, res):
     m = cell["metric"]
+    if m == "Acc" and ACC_RULE == "or" and cell["kind"] != "juliet":
+        m = "AccOR"
     if cell["kind"] in ("eval_n1", "oracle"):
         res = res[cell["n"]]
     return res[cell["bm_field"]] if m == "BM" else res[m]
@@ -131,7 +139,11 @@ def main():
     ap.add_argument("--cells", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../ae/paper_cells.csv"))
     ap.add_argument("--out", default="ae/tables")
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--acc-rule", choices=("io", "or"), default="io",
+                    help="io (default, paper): Acc = I/O tests pass; or: Acc = I/O tests pass OR byte-identical object")
     args = ap.parse_args()
+    global ACC_RULE
+    ACC_RULE = args.acc_rule
     os.makedirs(args.out, exist_ok=True)
 
     cells = list(csv.DictReader(open(args.cells)))
@@ -153,7 +165,8 @@ def main():
             continue
         st = os.stat(p)
         stamp[p] = [st.st_size, int(st.st_mtime)]
-        if cache.get(p, {}).get("stamp") != stamp[p]:
+        if cache.get(p, {}).get("stamp") != stamp[p] or (
+                c["kind"] != "juliet" and "AccOR" not in str(cache[p]["result"])):
             jobs.append((c["kind"], p))
     if jobs:
         print("scanning %d result files" % len(jobs))
