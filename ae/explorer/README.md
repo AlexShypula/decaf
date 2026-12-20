@@ -9,8 +9,6 @@ Two local web pages. Neither is needed to reproduce the tables; they are for loo
 
 Both bind to 127.0.0.1 by default. Inside Docker, pass `--host 0.0.0.0` (or `LIVE_HOST=0.0.0.0`) and publish the port, e.g. `docker run -p 8775:8775 -p 8776:8776 ...`. Ctrl+C stops either server.
 
-Run both servers (two terminals) to use the Live lab's **Stored results ↗** link: it opens the same function in the stored-results browser. When the browser is not running, the link is greyed out and its tooltip gives the command (`live.py --browse-url` if you change its port).
-
 All paths are relative to a data directory (the directory that contains `exebench_mining/`). It defaults to `/workspaces/decompile_search/data`, the container layout. Override it with `--data-root` or the environment variable `DECAF_DATA_ROOT`.
 
 ## 1. Stored-results browser

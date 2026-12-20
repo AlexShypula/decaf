@@ -149,7 +149,6 @@ mark.w{background:rgba(214,140,0,.22);color:inherit;border-radius:2px;padding:0 
   <div class="seg" id="modelSeg" data-key="model" aria-label="Model"></div>
   <span class="mute" id="barNote"></span>
   <div class="nav">
-    <a class="btn" id="browseLink" href="#" target="_blank" rel="noopener" title="Stored paper results for this function (results browser)">Stored results ↗</a>
     <a class="btn" href="live.html" title="The first live page (tile grid)">Tile view</a>
   </div>
 </div>
@@ -678,7 +677,7 @@ function browseHref() {
 }
 let browseUp = null;
 function updateBrowseLink() {
-  const a = $("browseLink");
+  const a = $("browseLink"); if (!a) return;
   a.classList.toggle("off", browseUp === false);
   if (browseUp === false) { a.removeAttribute("href"); a.title = `Results browser not running. Start it: ${(cfg && cfg.browse_cmd) || "python ae/explorer/browse_server.py"}`; }
   else { a.href = browseHref(); a.title = "Stored paper results for this function (results browser)"; }
@@ -793,7 +792,7 @@ function renderAll() { renderLineup(); renderStrip(); renderCinfo(); renderHeadl
   const names = ms.map((m) => cfg.models[m].label).join(", ");
   $("barNote").textContent = cfg.remote ? `hosted: ${names} · scoring on this machine` : `local vLLM: ${names}`;
   $("params").textContent = `T=${cfg.temperature} · top_p=${cfg.top_p} · paper config per model`;
-  syncSegs(); writeHash(); probeBrowse(); setInterval(probeBrowse, 15000);
+  syncSegs(); writeHash();
   await pollEndpoints();
   setInterval(() => { if (document.visibilityState === "visible" || (ep && Object.values(ep.models).some((s) => sessLeft(s) > 0))) pollEndpoints(); }, 2000);
   setInterval(() => { renderEndpoint(); sessionTick(); }, 1000);
