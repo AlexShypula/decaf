@@ -84,7 +84,7 @@ Time: about 10 minutes, mostly download. Expected last line: `DATA OK: <your dat
 
 ## Set up the endpoints file
 
-The `endpoints.env` file is in the HotCRP submission. Save it as `$DATA_DIR/endpoints.env` before you start the container (inside the container it is `data/endpoints.env`, so it survives container restarts). It has plain `KEY=VALUE` lines (format: `ae/endpoints.env.example`):
+The `endpoints.env` file is in the HotCRP submission. If you downloaded the code zip from HotCRP, it is already inside as `endpoints.env` at the top of the unzipped folder; copy it with `cp endpoints.env "$DATA_DIR"/`. Otherwise save the separate file as `$DATA_DIR/endpoints.env`. Either way, do this before you start the container (inside the container it is `data/endpoints.env`, so it survives container restarts). It has plain `KEY=VALUE` lines (format: `ae/endpoints.env.example`):
 
 ```
 DECAF_ENDPOINT_22B=https://api.runpod.ai/v2/<endpoint id>/openai/v1
