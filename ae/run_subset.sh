@@ -290,7 +290,7 @@ print("%-20s %-5s %9.1f %16.1f %16s" % ("mean over 32", "Acc", mean_acc(new_eval
 print("\nAcc, BM, Comp: higher is better. Edit: normalized C edit distance x100, lower is better.")
 print("With %d functions one function is %.1f points." % (n, 100.0 / n))
 print("Sampling is stochastic: a fresh run differs from the stored run by sampling noise; N=1 (one T=0.8 sample) is")
-print("the noisiest line. ae/README.md (section 'Decaf-22B with reranking') lists the spread we measured over repeated runs.")
+print("the noisiest line. README.md (section 'Decaf-22B with reranking') lists the spread we measured over repeated runs.")
 PY
 
 if [[ "$GEN" == remote || -n "$RERANK_ENDPOINT" ]]; then echo; "$PY" -m ae.spend show | tail -1 || true; fi

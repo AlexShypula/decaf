@@ -4,7 +4,7 @@
 
 Writes N test-set indices (0..999), one per line, in draw order. Seed 0 on stripped Real-O2 gives the fixed list we
 used for our own repeat runs (ae/subsets/real_O2_stripped_100.txt; its first 50 are real_O2_stripped_50.txt), so
-the default `--subset 50` matches the runs reported in ae/README.md. Any other seed or split draws
+the default `--subset 50` matches the runs reported in README.md. Any other seed or split draws
 random.Random(SEED).sample(range(1000), N).
 """
 import os

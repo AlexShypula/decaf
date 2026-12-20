@@ -57,7 +57,7 @@ if [[ -f "$ENDPOINTS_FILE" ]]; then
 fi
 need() {
     [[ -n "$DRY" || -n "${!1:-}" ]] && return
-    echo "error: $1 is not set. Put the endpoints.env file from HotCRP at data/endpoints.env (ae/README.md, 'Set up the endpoints file')," >&2
+    echo "error: $1 is not set. Put the endpoints.env file from HotCRP at data/endpoints.env (README.md, 'Set up the endpoints file')," >&2
     echo "       or run on local GPUs with --local DEVICES." >&2
     exit 1
 }
@@ -67,18 +67,18 @@ need() {
 check_env() {
     [[ "${DECAF_SKIP_ENV_CHECK:-0}" == 1 ]] && return
     if [[ ! -d /opt/exebench || ! -x /opt/ghidra/support/analyzeHeadless ]]; then
-        echo "error: run this inside the Decaf container: see ae/README.md, 'Get the container' and 'Start the container'." >&2
+        echo "error: run this inside the Decaf container: see README.md, 'Get the container' and 'Start the container'." >&2
         exit 1
     fi
     if [[ ! -d "$DATA/exebench_mining" ]]; then
         echo "error: no data in $DATA. Start the container with your data directory mounted:" >&2
-        echo "       docker run ... -v \"\$DATA_DIR\":/workspaces/decompile_search/data ... (ae/README.md, 'Download the data')." >&2
+        echo "       docker run ... -v \"\$DATA_DIR\":/workspaces/decompile_search/data ... (README.md, 'Download the data')." >&2
         exit 1
     fi
     [[ -n "$LOCAL" && -z "$DRY" ]] || return 0
     if ! python -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("vllm") is None)' 2>/dev/null; then
         echo "error: --local needs the GPU image: ae/docker/pull_docker.sh gpu, then docker run --gpus all ... decaf-ae:gpu bash" >&2
-        echo "       (ae/README.md, 'Local GPUs'). Without --local the run uses the hosted endpoints." >&2
+        echo "       (README.md, 'Local GPUs'). Without --local the run uses the hosted endpoints." >&2
         exit 1
     fi
     if ! nvidia-smi -L > /dev/null 2>&1; then
@@ -112,7 +112,7 @@ case "$TARGET" in
         cat <<'EOF'
 These are the recomputed values of Tables III to VIII and the numbers quoted in the text; compare them with the paper.
 Each table with the paper value next to every cell: ae/tables/<table>.csv.
-Details: ae/README.md, "Differences from the submitted paper".
+Details: README.md, "Differences from the submitted paper".
 EOF
         ;;
     llm4d|22b|1.3b)
@@ -141,7 +141,7 @@ EOF
         run ae/run_subset.sh --model "$TARGET" --setting "$SETTING" --split "$SPLIT" --opt "$OPT" "${SEL[@]}" \
             "${GEN[@]}" --rerank "$RERANK" "${RR[@]}" --jobs "$JOBS" $DRY
         [[ -n "$DRY" ]] || { echo; echo "Look at: 'this run' vs 'stored, same fns'. With --subset 50: reranked and Oracle Acc within about 6 points,"
-        echo "N=1 within about 20, and Decaf ReRanker Acc far above N=1 Acc (ae/README.md, section 'Decaf-22B with reranking')."; } ;;
+        echo "N=1 within about 20, and Decaf ReRanker Acc far above N=1 Acc (README.md, section 'Decaf-22B with reranking')."; } ;;
     clang)
         # Table VIII: the stored Decaf-22B candidates recompiled with clang -O2/-Os and reranked; no generator runs
         [[ "$SETTING" =~ ^(stripped|unstripped)$ && "$SPLIT" =~ ^(real|synth)$ && "$OPT" == O2 ]] || \
