@@ -25,7 +25,7 @@ LLM generation is very hardware-intensive: we have set up on-demand remote LLM i
 
 |                                          | What runs where                                                                                                                                                                      | Extra hardware                                                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CPU + our hosted endpoints (recommended) | Generation (Decaf-1.3B, Decaf-22B, LLM4Decompile-22B) and the Decaf ReRanker run on serverless endpoints we're paying for. Compilation, testing and everything else run on your CPU. | None.                                                                                                                 |
+| CPU + our hosted endpoints (recommended) | Generation (Decaf-1.3B, Decaf-22B, LLM4Decompile-22B) and the Decaf ReRanker run on serverless endpoints we're paying for. Compilation, testing and everything else run on your CPU. | None.                                                                                                                                                                         |
 | Local GPUs                               | The same, with generation and the Decaf ReRanker on your own GPUs.                                                                                                                   | An NVIDIA GPU with a CUDA 12 driver: 16 GB for 1.3B, 24 GB for 6.7B, 80 GB for a 22B generator, 2x 48 GB or 1x 80 GB for the 32B reranker. 250 to 600 GB of disk for weights. |
 
 
@@ -142,7 +142,7 @@ We have a UI explorer that you can spin up to look at the paper's results one fu
 | Live           | Decompiles a function you choose in real time, end to end: it generates candidates on our hosted Decaf-1.3B or Decaf-22B endpoint, compiles and tests each one, and reranks them by byte distance and log probability as they finish. To keep it simple and cheap, the live mode does not run the 32B Decaf ReRanker; the Decaf-22B and LLM4Decompile runs below do. | Uses our GPU budget (see below).                  |
 
 
-It runs inside the container started in "Start the container". Ctrl+C stops a server.
+It runs inside the container started in "Start the container". Run the two servers below in two separate shells. Ctrl+C stops a server.
 
 ```bash
 python ae/explorer/index_results.py --data-root /workspaces/decompile_search/data    # once, a few seconds for the AE download
@@ -198,8 +198,7 @@ ae/reproduce.sh 22b --subset 50 --local 0    # or: local GPUs
 Time: about 5 to 6 hours on 8 cores. Generation takes a few minutes (plus the cold start), reranking a few minutes on the hosted 32B reranker; the rest is evaluation.
 
 While it runs, the terminal shows one status line per stage (generate, evaluate, rerank): how far through it is and the
-time left. Each stage's full output, including the compiler errors of candidates that do not compile, goes to
-`ae_runs/<run>/logs/<stage>.log` (the path is printed; `DECAF_VERBOSE=1` prints everything instead).
+time left. 
 
 Expected output: a table like this one, from one of our runs (the BM, Edit and Comp lines are left out here):
 
@@ -212,7 +211,7 @@ Log Prob             Acc        70.0             70.0             64.2
 Decaf ReRanker       Acc        88.0             88.0             83.9
 ```
 
-\* The paper shows Oracle@32 only in its sampling-scaling figure, so the script prints `--` there; 88.3 is the stored run over all 1000 functions.
+The paper shows Oracle@32 only in its sampling-scaling figure, so the script prints `--` there; 88.3 is the stored run over all 1000 functions.
 
 It is generally better to compare "this run" with "stored, same fns", not with "paper, all 1000". The 50 subset functions may differ from the full split. 
 
@@ -237,18 +236,18 @@ Outputs go to `ae_runs/<config>_<time>/`.
 `ae/reproduce.sh 22b` takes these options:
 
 
-| Option            | Default             | Meaning                                                                               |
-| ----------------- | ------------------- | ------------------------------------------------------------------------------------- |
-| `--subset N`      | all 1,000 functions | run N functions drawn at random                                                       |
-| `--seed S`        | 0                   | seed of the draw; seed 0 on stripped Real-O2 gives the 50 functions of our runs above |
-| `--setting`       | `stripped`          | `stripped` or `unstripped` binaries                                                   |
-| `--split`         | `real`              | ExeBench split: `real` or `synth`                                                     |
-| `--opt`           | `O2`                | optimization level: `O2` or `O0`                                                      |
-| `--local DEVICES` | hosted endpoints    | generate and run the Decaf ReRanker on local GPUs                                     |
-| `-j N`, `--jobs N` | all cores (`nproc`) | CPU worker processes for compiling and testing candidates                            |
+| Option             | Default             | Meaning                                                                               |
+| ------------------ | ------------------- | ------------------------------------------------------------------------------------- |
+| `--subset N`       | all 1,000 functions | run N functions drawn at random                                                       |
+| `--seed S`         | 0                   | seed of the draw; seed 0 on stripped Real-O2 gives the 50 functions of our runs above |
+| `--setting`        | `stripped`          | `stripped` or `unstripped` binaries                                                   |
+| `--split`          | `real`              | ExeBench split: `real` or `synth`                                                     |
+| `--opt`            | `O2`                | optimization level: `O2` or `O0`                                                      |
+| `--local DEVICES`  | hosted endpoints    | generate and run the Decaf ReRanker on local GPUs                                     |
+| `-j N`, `--jobs N` | all cores (`nproc`) | CPU worker processes for compiling and testing candidates                             |
 
-The evaluator works on one function per worker, so a very small subset does not get faster with more cores: `--subset 2` takes about 30 minutes, nearly all of it testing the 64 candidates.
 
+The evaluator works on one function per worker, so a very small subset does not get faster with more cores. E.g. `--subset 2` takes about 30 minutes.
 
 For example:
 
@@ -268,14 +267,12 @@ Expected time and cost of a full run (1,000 functions, one split):
 
 | Part                                          | Hosted endpoints                                                                                         | Local GPUs                                                                               |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Generation (32,000 candidates)                | about 2 hours (we measured 5.5 minutes per 50 functions), about $6 to $12                                | about 7 hours on one 48 GB GPU (we measured 20 minutes per 50 functions on an RTX A6000) |
-| Decaf ReRanker                                | about 1 hour (we measured 3 to 5 minutes per 50 functions), about $3 to $6                               | 2x 48 GB or 1x 80 GB GPU                                                                 |
+| Generation (32,000 candidates)                | about 2 hours, about $6 to $12                                                                           | about 7 hours on one 48 GB GPU (we measured 20 minutes per 50 functions on an RTX A6000) |
+| Decaf ReRanker                                | about 1 hour, about $3 to $6                                                                             | 2x 48 GB or 1x 80 GB GPU                                                                 |
 | Evaluation (compile and test every candidate) | 750 to 1,000 CPU-hours on your machine: about 4 to 5 days with 8 processes, about 24 to 36 hours with 32 | same                                                                                     |
 
 
-The costs are rough estimates from our endpoints' hourly prices ($2.99 to $5.89 per hour for a 22B or 32B worker)
-and come out of our budget; the run prints the estimated budget left when it finishes. Set the number of evaluator
-processes with `-j N` (the default is the number of cores).
+The times and costs are rough estimates from own runs and our endpoints' hourly prices ($2.99 to $5.89 per hour for a 22B or 32B worker) and come out of our budget; the run prints the estimated budget left when it finishes. If you have more cores and want to speed things up, you can set the number of evaluator processes with `-j N` (the default is the number of cores).
 
 ## LLM4Decompile with reranking (fresh run)
 
@@ -319,14 +316,12 @@ ae/reproduce.sh clang --subset 50 --local 0    # the same with the Decaf ReRanke
 ae/reproduce.sh clang --subset 200             # 200 functions: ~2.5 h on 8 cores + ~30 min reranker, ~$3
 ```
 
-It takes `--seed`, `--setting stripped|unstripped` and `--split real|synth` like the runs above (Table VIII is O2
-only). No generator runs, so the candidates are the stored ones: Byte Dist and Log Prob should match "stored, same fns"
-exactly, and the Decaf ReRanker lines within a function or two (its scores can tie).
+It takes `--seed`, `--setting stripped|unstripped` and `--split real|synth` like the runs above (Table VIII is O2 only). The generator will not run here, so the candidates are the stored ones: Byte Dist and Log Prob should match "stored, same fns" exactly, and the Decaf ReRanker lines within a function or two (its scores can tie).
 
 Time and cost: about 45 minutes on 8 cores for 50 functions, plus about 8 minutes on the hosted Decaf ReRanker
 (about $1). `--subset 200` takes about 2.5 hours on 8 cores plus about 30 minutes on the hosted Decaf ReRanker (about $3).
 
-What we measured in the container (stripped Real-O2, seed 0; Acc, higher is better):
+What we measured in our own re-testing runs (stripped Real-O2, seed 0; Acc, higher is better):
 
 
 | Method         | clang | This run, 50 | Stored, same 50 | This run, 200 | Stored, same 200 | Paper, all 1,000 |
@@ -339,12 +334,7 @@ What we measured in the container (stripped Real-O2, seed 0; Acc, higher is bett
 | Decaf ReRanker | -Os   | 80.0         | 78.0            | 72.5          | 72.0             | 70.2             |
 
 
-Byte Dist and Log Prob also matched the stored run exactly, on every metric, for unstripped Real-O2 and for stripped
-and unstripped Synth-O2 (50 functions each).
-
-Full run: `ae/reproduce.sh clang` without `--subset` runs all 1,000 functions (add `--setting`/`--split` for the other
-splits). Scaled up from the 200-function run: about 12 hours on 8 cores plus about 2.5 hours on the hosted Decaf
-ReRanker (about $15) per split.
+Full run: `ae/reproduce.sh clang` without `--subset` runs all 1,000 functions (add `--setting`/`--split` for the other splits). Scaled up from the 200-function run, we expect it to take about 12 hours on 8 cores plus about 2.5 hours on the hosted Decaf ReRanker (about $15) per split.
 
 ## Juliet / CodeQL (Table V)
 
