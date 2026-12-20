@@ -118,7 +118,7 @@ docker run -it --rm --name decaf-ae --user $(id -u):$(id -g) -v "$DATA_DIR":/wor
     -p 8775:8775 -p 8776:8776 decaf-ae:cpu bash
 ```
 
-The prompt then looks like `decaf@3f2a9c1b7d4e:/workspaces/decompile_search$` (or `I have no name!@3f2a9c1b7d4e:...` if your user id is not 1000; that is harmless). A second shell in the same container: `docker exec -it decaf-ae bash`.
+The prompt then looks like `decaf@3f2a9c1b7d4e:/workspaces/decompile_search$` (or `I have no name!@3f2a9c1b7d4e:...` if your user id is not 1000; that is harmless). If you want to spin up multiple shell sessions with the container you can run `docker exec -it decaf-ae /bin/bash`.
 
 ### Local GPUs (optional)
 
@@ -142,7 +142,7 @@ We have a UI explorer that you can spin up to look at the paper's results one fu
 | Live           | Decompiles a function you choose in real time, end to end: it generates candidates on our hosted Decaf-1.3B or Decaf-22B endpoint, compiles and tests each one, and reranks them by byte distance and log probability as they finish. To keep it simple and cheap, the live mode does not run the 32B Decaf ReRanker; the Decaf-22B and LLM4Decompile runs below do. | Uses our GPU budget (see below).                  |
 
 
-It runs inside the container started in "Start the container". Run both servers, each in its own terminal (`docker exec -it decaf-ae bash` opens a second one), so the live page's "Stored results" link works. Ctrl+C stops each.
+It runs inside the container started in "Start the container". Run both servers, each in its own terminal (`docker exec -it decaf-ae /bin/bash` opens a second one), so the live page's "Stored results" link works. Ctrl+C stops each.
 
 ```bash
 python ae/explorer/index_results.py --data-root /workspaces/decompile_search/data    # once, a few seconds for the AE download
