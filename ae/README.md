@@ -12,19 +12,19 @@ ae/reproduce.sh clang --subset 50   # Table VIII: clang recompilation + rerankin
 ae/reproduce.sh juliet              # Table V                                                   ~9 min
 ```
 
-Add `--dry-run` to any of them to see what it would run. Without `--subset` `22b` and `llm4d` run all 1,000 functions of the split (about 95 to 130 hours each on 8 cores and higher remote LLM API costs on our end) 
+Add `--dry-run` to any of them to see what it would run, and `-j N` (or `--jobs N`) to set how many CPU cores they use for compiling and testing (default: all cores). Without `--subset` `22b` and `llm4d` run all 1,000 functions of the split (about 95 to 130 hours each on 8 cores and higher remote LLM API costs on our end) 
 
 ## Hardware Requirements
 
-You need x86-64 Linux with Docker, 8 or more cores, 16 GB of RAM, 40 GB of free disk and outbound HTTPS. LLM generation is very hardware-intensive: we have set up on-demand remote LLM inference infrastrucutre so that you wouldn't need GPUs for reproducing. There are two ways to do the generation and reranking steps:
+You need Docker, 8 or more cores, 16 GB of RAM, 40 GB of free disk and outbound HTTPS. The supported and tested platform is x86-64 Linux. Intel Macs with Docker should work and are untested. On Apple Silicon, Docker emulates amd64, and the evaluation compiles a very large number of executables, so it is much slower there and the times below do not apply.
+
+LLM generation is very hardware-intensive: we have set up on-demand remote LLM inference so that you do not need GPUs. There are two ways to do the generation and reranking steps:
 
 
 |                                          | What runs where                                                                                                                                                                      | Extra hardware                                                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CPU + our hosted endpoints (recommended) | Generation (Decaf-1.3B, Decaf-22B, LLM4Decompile-22B) and the Decaf ReRanker run on serverless endpoints we're paying for. Compilation, testing and everything else run on your CPU. | None. The endpoint URLs and key are in the HotCRP submission.                                                                                                                 |
 | Local GPUs                               | The same, with generation and the Decaf ReRanker on your own GPUs.                                                                                                                   | An NVIDIA GPU with a CUDA 12 driver: 16 GB for 1.3B, 24 GB for 6.7B, 80 GB for a 22B generator, 2x 48 GB or 1x 80 GB for the 32B reranker. 250 to 600 GB of disk for weights. |
-
-
 
 
 ## Get the container
@@ -34,7 +34,7 @@ Pull the prebuilt image from Docker Hub:
 
 ```bash
 ae/docker/pull_docker.sh cpu             # recommended: (5.3 GB)
-ae/docker/pull_docker.sh gpu             # only for --local runs: adds vLLM (14.8 GB)
+ae/docker/pull_docker.sh gpu             # only for --local runs: the cpu image plus vLLM (14.8 GB)
 ```
 
 Or build them yourself from this repository:
@@ -44,51 +44,47 @@ ae/docker/build.sh                       # about 25 minutes
 ae/docker/build_gpu.sh                   # built on top of decaf-ae:cpu
 ```
 
+## Check the installation (recommended)
 
-
-## Check the installation
-
-This checks, without network access, that the evaluator reproduces a stored evaluation and that the compile,
-Ghidra and run tests pass.
+Recommended, not required: nothing later depends on it. It checks, without network access or data, that the compile, Ghidra and run tests pass and that the evaluator reproduces a stored evaluation. With the GPU image, write `decaf-ae:gpu` instead of `decaf-ae:cpu`.
 
 ```bash
 docker run --rm --network none decaf-ae:cpu ae/docker/install_check.sh
 ```
 
-Time: about 15 minutes.
+Time: about 15 minutes. The evaluator step takes about 12 of them: it compiles and runs many ExeBench test executables and prints nothing while it does. It then prints one line per function and metric, for example:
 
-Expected output, last line:
+```
+boyer_moore_majority_vote    io_correct                  stored 4/6  this run 4/6  differing samples 0
+```
+
+`stored` is the paper's stored evaluation of these 6 samples, `this run` is your evaluator's. The check passes when every line shows `differing samples 0` (then `EVALUATOR CHECK MATCH`). Expected last line:
 
 ```
 INSTALL CHECK OK
 ```
 
-
-
 ## Download the data
 
-The stored outputs of every paper run are what Tables III to VIII are recomputed from, and what the fresh runs are
-compared against. 
+This downloads the ExeBench test sets, the stored outputs of every paper run (what Tables III to VIII are recomputed from and what the fresh runs are compared against) and the Juliet data. No model weights. It is 1.8 GB to download and 15 GB unpacked. Pick a data directory:
 
 ```bash
-ae/download_data.sh <data dir>
+export DATA_DIR=/path/to/decaf_data
+ae/download_data.sh "$DATA_DIR"
 ```
 
-Time: about 10 minutes, mostly download. Expected last line: `DATA OK: <data dir>`. The archives are kept in
-`<data dir>/_archives/` and can be deleted afterwards. They are on Hugging Face at `[Decaf-Decompile/decaf-ae-data](https://huggingface.co/datasets/Decaf-Decompile/decaf-ae-data)` (DOI [10.57967/hf/12543](https://doi.org/10.57967/hf/12543))
-
-The models are public on Hugging Face under `Decaf-Decompile/` and need no token. With the hosted endpoints you do not download them; only small tokenizers are fetched. Our serverless endpoint directly uses the models from huggingface.  With local GPUs scripts they are fetched automatically on the first use. 
-
-## Start the container and add the endpoint file
-
-Note: all our configs and stored rows use a hardcoded absolute path for the working director inside the container: `/workspaces/decompile_search`, so the data directory is mounted at`data/` under it. Every command from here on runs inside this shell: 
+On the host this needs bash, curl or wget, sha256sum and tar. Or download inside the container, which has all of them:
 
 ```bash
-docker run -it --rm --user $(id -u):$(id -g) -v <data dir>:/workspaces/decompile_search/data \
-    -p 8775:8775 -p 8776:8776 decaf-ae:cpu bash
+docker run --rm --user $(id -u):$(id -g) -v "$DATA_DIR":/workspaces/decompile_search/data \
+    decaf-ae:cpu ae/download_data.sh /workspaces/decompile_search/data
 ```
 
-Important: on HotCRP we will provide an `endpoints.env`; please save it in your data directory as `<data dir>/endpoints.env` (inside the container that is `data/endpoints.env`, so it survives container restarts). It holds plain `KEY=VALUE`lines and `ae/reproduce.sh` needs to reads it so it can send API reqests to our remote LLM api for LLM-based decompilation. Its format is in `ae/endpoints.env.example`:
+Time: about 10 minutes, mostly download. Expected last line: `DATA OK: <your data dir>`. The archives are kept in `$DATA_DIR/_archives/` and can be deleted afterwards. The data is on Hugging Face at [Decaf-Decompile/decaf-ae-data](https://huggingface.co/datasets/Decaf-Decompile/decaf-ae-data) (DOI [10.57967/hf/12543](https://doi.org/10.57967/hf/12543)).
+
+## Set up the endpoints file
+
+The `endpoints.env` file is in the HotCRP submission. Save it as `$DATA_DIR/endpoints.env` before you start the container (inside the container it is `data/endpoints.env`, so it survives container restarts). It has plain `KEY=VALUE` lines (format: `ae/endpoints.env.example`):
 
 ```
 DECAF_ENDPOINT_22B=https://api.runpod.ai/v2/<endpoint id>/openai/v1
@@ -99,9 +95,39 @@ DECAF_ENDPOINT_RERANKER_UNSTRIPPED=https://api.runpod.ai/v2/<endpoint id>
 REMOTE_ENDPOINT_API_KEY=<key>
 ```
 
-You can skip this if you use local GPUs.
+To check, inside the container, that it is read (this sends no request and shows only the key's last 4 characters):
 
-The endpoints eventually are torn down automatically when idle. As a result, any first request requires the model to be remotely loaded and warmed up to start a worker, which takes 2 to 10 minutes. 
+```bash
+ae/reproduce.sh endpoints
+```
+
+- A `REMOTE_ENDPOINT_API_KEY` (or `DECAF_ENDPOINT_*`) exported in your shell overrides the file.
+- If `ae/endpoints.env` exists, it is read instead of `data/endpoints.env`.
+- HTTP 401 from an endpoint: the key is wrong or outdated; use the current file from HotCRP and check that no exported variable overrides it. HTTP 403: the key has no permission for that endpoint; tell us on HotCRP.
+
+You can skip this if you use local GPUs. The endpoints are torn down when idle, so the first request of a run starts a worker and loads the model, which takes 2 to 10 minutes.
+
+## Start the container
+
+All our configs and stored rows use the absolute path `/workspaces/decompile_search` for the repository inside the container, so the data directory is mounted at `data/` under it. Every command from here on runs in this shell:
+
+```bash
+docker run -it --rm --name decaf-ae --user $(id -u):$(id -g) -v "$DATA_DIR":/workspaces/decompile_search/data \
+    -p 8775:8775 -p 8776:8776 decaf-ae:cpu bash
+```
+
+The prompt then looks like `decaf@3f2a9c1b7d4e:/workspaces/decompile_search$` (or `I have no name!@3f2a9c1b7d4e:...` if your user id is not 1000; that is harmless). A second shell in the same container: `docker exec -it decaf-ae bash`.
+
+### Local GPUs (optional)
+
+Only for `--local` runs. Pull the GPU image (`ae/docker/pull_docker.sh gpu`, needs the NVIDIA Container Toolkit on the host) and start it with your GPUs:
+
+```bash
+docker run -it --rm --name decaf-ae --gpus all --user $(id -u):$(id -g) -v "$DATA_DIR":/workspaces/decompile_search/data \
+    -p 8775:8775 -p 8776:8776 decaf-ae:gpu bash
+```
+
+The models are public on Hugging Face under `Decaf-Decompile/` and need no token. With `--local` they are downloaded on first use into `data/hf_cache` (250 to 600 GB, see Hardware Requirements). With the hosted endpoints you do not download them; only small tokenizers are fetched.
 
 ## Results explorer: live demo decompile 1 function at a time + inspecting paper's full results
 
@@ -114,16 +140,20 @@ We have a UI explorer that you can spin up to look at the paper's results one fu
 | Live           | Decompiles a function you choose in real time, end to end: it generates candidates on our hosted Decaf-1.3B or Decaf-22B endpoint, compiles and tests each one, and reranks them by byte distance and log probability as they finish. To keep it simple and cheap, the live mode does not run the 32B Decaf ReRanker; the Decaf-22B and LLM4Decompile runs below do. | Uses our GPU budget (see below).                  |
 
 
-It runs inside the container started in "Start the container and add the endpoint file":
+It runs inside the container started in "Start the container". Run both servers, each in its own terminal (`docker exec -it decaf-ae bash` opens a second one), so the live page's "Stored results" link works. Ctrl+C stops each.
 
 ```bash
-python ae/explorer/index_results.py --data-root /workspaces/decompile_search/data    # once, about 2 min
+python ae/explorer/index_results.py --data-root /workspaces/decompile_search/data    # once, a few seconds for the AE download
 python ae/explorer/browse_server.py --data-root /workspaces/decompile_search/data --host 0.0.0.0
-# serves stored results: open http://127.0.0.1:8775/
+# terminal 1, stored results: open http://127.0.0.1:8775/
 
 python ae/explorer/live.py --host 0.0.0.0    # reads data/endpoints.env
-# serves the live server: open http://127.0.0.1:8776/
+# terminal 2, live lab: open http://127.0.0.1:8776/
 ```
+
+`live.py` takes about 20 seconds to start; open the page after it prints `live lab on ...`. `--workers N` sets its CPU worker processes (default 16).
+
+Live mode serves Decaf-1.3B and Decaf-22B from the hosted endpoints; with `--local` it uses your own vLLM servers (`bash ae/explorer/live_ctl.sh start-vllm [1.3b|6.7b|22b]`, GPU image). Details: `ae/explorer/README.md`.
 
 In live mode, pick Decaf-1.3B or Decaf-22B and press "Start live session". This starts a GPU worker and keeps it running for up to 1 hour while the page is open ("Extend 30 min" adds time). The first start takes 2 to 10 minutes while the GPU server loads the model. The page shows the time remaining in the session, the estimated spend and the estimated budget left. If you are leaving before the hour is up, please press "Tear down": the worker then stops within about a minute and billing stops with it. The `22b`, `llm4d` and `1.3b` runs below print the same estimated budget left when they finish.
 Decaf-1.3B costs about $0.63 per hour of GPU time and Decaf-22B about $3 to $6.
@@ -140,7 +170,7 @@ ae/reproduce.sh tables
 
 Time: about 2 minutes, cached afterwards.
 
-It prints every recomputed table (III to VIII, and the numbers quoted in the text) in the paper's row and column order, for you to compare with the paper. The cells that differ are listed under "Differences from the submitted paper" below; none of them changes a claim.
+It prints every recomputed table (III to VIII, and the numbers quoted in the text) in the paper's row and column order, for you to compare with the paper. The cells that differ are listed under [Differences from the submitted paper](#differences-from-the-submitted-paper); none of them changes a claim.
 
 `ae/tables/<table>.csv` has the recomputed value, paper value, delta and source file for every cell; `ae/tables/<table>.tex` has each table in the paper's layout. `ae/paper_cells.csv` names the result file behind
 each cell.
@@ -166,16 +196,22 @@ ae/reproduce.sh 22b --subset 50 --local 0    # or: local GPUs
 Time: about 5 to 6 hours on 8 cores. Generation takes a few minutes (plus the cold start), reranking a few minutes on the hosted
 32B reranker; the rest is evaluation.
 
+While it runs, the terminal shows one status line per stage (generate, evaluate, rerank): how far through it is and the
+time left. Each stage's full output, including the compiler errors of candidates that do not compile, goes to
+`ae_runs/<run>/logs/<stage>.log` (the path is printed; `DECAF_VERBOSE=1` prints everything instead).
+
 Expected output: a table like this one, from one of our runs (the BM, Edit and Comp lines are left out here):
 
 ```
 method               metric  this run stored, same fns  paper, all 1000
 N=1 (first sample)   Acc        66.0             70.0             59.1
-Oracle@32            Acc        90.0             90.0               --
+Oracle@32            Acc        90.0             90.0            88.3*
 Byte Dist            Acc        88.0             86.0             81.1
 Log Prob             Acc        70.0             70.0             64.2
 Decaf ReRanker       Acc        88.0             88.0             83.9
 ```
+
+\* The paper shows Oracle@32 only in its sampling-scaling figure, so the script prints `--` there; 88.3 is the stored run over all 1000 functions.
 
 Compare "this run" with "stored, same fns", not with "paper, all 1000". The 50 subset functions are easier than the
 full split, so both of the first two columns are higher than the paper column.
@@ -209,6 +245,9 @@ Outputs go to `ae_runs/<config>_<time>/`.
 | `--split`         | `real`              | ExeBench split: `real` or `synth`                                                     |
 | `--opt`           | `O2`                | optimization level: `O2` or `O0`                                                      |
 | `--local DEVICES` | hosted endpoints    | generate and run the Decaf ReRanker on local GPUs                                     |
+| `-j N`, `--jobs N` | all cores (`nproc`) | CPU worker processes for compiling and testing candidates                            |
+
+The evaluator works on one function per worker, so a very small subset does not get faster with more cores: `--subset 2` takes about 30 minutes, nearly all of it testing the 64 candidates.
 
 
 For example:
@@ -236,7 +275,7 @@ Expected time and cost of a full run (1,000 functions, one split):
 
 The costs are rough estimates from our endpoints' hourly prices ($2.99 to $5.89 per hour for a 22B or 32B worker)
 and come out of our budget; the run prints the estimated budget left when it finishes. Set the number of evaluator
-processes with `JOBS=<n>` (the default is the number of cores).
+processes with `-j N` (the default is the number of cores).
 
 ## LLM4Decompile with reranking (fresh run)
 
@@ -361,7 +400,7 @@ The camera-ready corrections are in `ae/CAMERA_READY_FIXES.md`.
 
 1. Rounding (8 cells). The paper rounded to two decimals, then to one (44.551 -> 44.55 -> 44.5); rounding once
   gives 44.6.
-2. Decaf ReRanker, 22B unstripped Synth-O2 Acc (1 cell). The paper has 54.5; the stored run gives 54.6.
+2. Decaf ReRanker, 22B unstripped Synth-O2 Acc (1 cell). The paper has 54.5, a typo; the stored run gives 54.6.
 3. Decaf-1.3B unstripped Synth-O0 (4 cells, Table VII). The paper row came from an evaluation that dropped
   candidates under storage pressure. The stored file is the complete re-evaluation of the same generations: Acc
    44.1, BM 20.8, Edit 41.6, Comp 76.6 (paper: 33.6, 19.5, 46.9, 70.3). Four other 1.3B/6.7B N=1 rows were affected

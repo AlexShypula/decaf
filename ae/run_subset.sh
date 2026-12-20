@@ -164,7 +164,18 @@ for item in rr_cfgs:
 PY
 N_RUN="$(wc -l < "$OUT/input.jsonl" | tr -d ' ')"
 
-run() { echo "+ $*"; [[ "$DRY_RUN" == 1 ]] || "$@"; }
+# hosted generation: one request per function and 32/max_batch_size batch (progress counts the answered requests)
+GEN_REQ=0
+[[ "$GEN" != remote ]] || GEN_REQ="$("$PY" -c 'import sys, yaml; c = yaml.safe_load(open(sys.argv[1])); b = c.get("max_batch_size")
+print(int(sys.argv[2]) * (c["num_samples"] // b if b else 1))' "$OUT/configs/inference.yaml" "$N_RUN")"
+
+# Each stage writes its full output (warnings, failing candidates' compiler errors, ...) to $OUT/logs/<stage>.log and
+# shows a one-line progress status here (ae/logrun.sh). DECAF_VERBOSE=1 prints everything instead.
+source "$REPO/ae/logrun.sh"
+export PYTHONUNBUFFERED=1
+step() {  # LABEL LOG REQUESTS cmd...
+    if [[ "$DRY_RUN" == 1 ]]; then shift 3; echo "+ $*"; else logrun "$@"; fi
+}
 echo "run directory: $OUT"
 echo "subset: $ROW $SETTING $SPLIT-$OPT, $N_RUN functions${SUBSET:+ from $SUBSET}, 32 samples each at T=0.8, generation: $GEN"
 
@@ -181,18 +192,19 @@ if [[ "$GEN" == stored ]]; then
     fi
 else
     T0=$SECONDS
-    run "$PY" scripts/inference.py --config_path "$OUT/configs/inference.yaml"
+    step "1/3 generate" "$OUT/logs/generate.log" "$GEN_REQ" "$PY" scripts/inference.py --config_path "$OUT/configs/inference.yaml"
     GEN_SECONDS=$((SECONDS - T0))
 fi
 
 # 3. Compile, run the I/O tests and measure distances for every candidate.
-run "$PY" scripts/evaluator.py --config_path "$OUT/configs/eval.yaml"
+step "2/3 evaluate" "$OUT/logs/evaluate.log" 0 "$PY" scripts/evaluator.py --config_path "$OUT/configs/eval.yaml"
+[[ "$DRY_RUN" == 1 ]] || eval_summary "$OUT/eval/detailed_results.jsonl"
 
 # 4. Rerank the 32 candidates.
 RR_SECONDS=0
 for m in $RERANK; do
     T0=$SECONDS
-    run "$PY" scripts/eval_rerank.py --config "$OUT/configs/rerank_$m.yaml"
+    step "3/3 rerank $m" "$OUT/logs/rerank_$m.log" 0 "$PY" scripts/eval_rerank.py --config "$OUT/configs/rerank_$m.yaml"
     [[ "$m" == vanilla ]] && RR_SECONDS=$((RR_SECONDS + SECONDS - T0))
 done
 

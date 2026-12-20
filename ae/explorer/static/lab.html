@@ -62,6 +62,8 @@ h3{font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color
 .sess{font:500 16px var(--sans);margin-left:auto;font-variant-numeric:tabular-nums}.sess b{font-family:var(--mono)}
 .tdnote{font-size:13px;margin:8px 0 0;color:var(--ink)}
 .btn[hidden]{display:none}
+.bar a.btn.off{opacity:.45;cursor:help}
+#evalQ{align-self:center;font-size:13px;font-variant-numeric:tabular-nums}#evalQ b{font-weight:600;color:var(--ink)}#evalQ .err{color:var(--fail)}
 .money{font:600 22px/1.2 var(--mono);font-variant-numeric:tabular-nums}
 .meter{height:7px;background:var(--rule);border-radius:2px;margin:8px 0 6px;overflow:hidden}
 .meter b{display:block;height:100%;background:var(--acc)}
@@ -90,7 +92,7 @@ table.rates{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-nu
 h1{font:500 16px/1.45 var(--sans);margin:16px 0 2px}
 h1 code{font:600 1em var(--mono);margin-right:2px}
 .lede{color:var(--mute);margin:0 0 14px;font-size:13px;overflow-wrap:anywhere}
-.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:36px;border-top:3px solid var(--ink);padding-top:14px}
+.top{display:grid;grid-template-columns:minmax(0,1fr);gap:36px;border-top:3px solid var(--ink);padding-top:14px}
 .lu{display:grid;gap:2px}
 .row,.lh{display:grid;grid-template-columns:minmax(7em,1.2fr) 3.2em 7.2em minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
 .lu.st .row,.lu.st .lh{grid-template-columns:minmax(7em,1.2fr) 3.2em 7.2em minmax(0,1fr)}
@@ -147,7 +149,7 @@ mark.w{background:rgba(214,140,0,.22);color:inherit;border-radius:2px;padding:0 
   <div class="seg" id="modelSeg" data-key="model" aria-label="Model"></div>
   <span class="mute" id="barNote"></span>
   <div class="nav">
-    <a class="btn" id="browseLink" href="#" title="Stored paper results for this function (results browser)">Stored results ↗</a>
+    <a class="btn" id="browseLink" href="#" target="_blank" rel="noopener" title="Stored paper results for this function (results browser)">Stored results ↗</a>
     <a class="btn" href="live.html" title="The first live page (tile grid)">Tile view</a>
   </div>
 </div>
@@ -164,18 +166,17 @@ mark.w{background:rgba(214,140,0,.22);color:inherit;border-radius:2px;padding:0 
         <button class="btn danger" id="tdBtn" title="End the session: no more keep-warm pings; the worker stops after the endpoint's idle timeout">Tear down</button>
         <span class="kwnote" id="kwNote"></span>
       </div>
-      <p class="tdnote" id="tdNote">If you are leaving, press <b>Tear down</b> to stop billing.</p>
+      <p class="tdnote" id="tdNote">Tear down when done: it stops billing.</p>
       <div class="confirm" id="confirmBar"><span id="confirmMsg"></span><button class="btn primary" id="confirmYes">Run anyway</button><button class="btn" id="confirmNo">Cancel</button></div>
     </div>
     <div id="budgetBox">
-      <h3>Money <span style="text-transform:none;letter-spacing:0">(estimates)</span></h3>
+      <h3>Spend (est.)</h3>
       <div class="money" id="spend">$0.00</div>
       <div class="hl" id="budgetLine" style="font-size:14px"></div>
       <div class="meter" id="meter"><b style="width:0"></b></div>
       <table class="rates" id="rates"></table>
-      <p class="note">Estimates: warm worker time (cold start, generation, and the idle timeout after the last request) × the GPU price per hour. The budget is shared with the command-line runs through <code>ae/spend.py</code>. The account balance itself is only visible to the authors.</p>
+      <p class="note">Warm time × GPU $/h; shared with <code>ae/spend.py</code>.</p>
     </div>
-  </section>
   </section>
 
   <div class="ctl">
@@ -188,6 +189,7 @@ mark.w{background:rgba(214,140,0,.22);color:inherit;border-radius:2px;padding:0 
     </div>
     <div class="field"><span class="lbl">Candidates</span><div class="seg" data-key="n"><button data-v="1">1</button><button data-v="8">8</button><button data-v="16">16</button><button data-v="32">32</button></div></div>
     <button class="btn primary" id="runBtn" style="min-height:32px;padding:5px 20px">Run</button>
+    <span class="mute" id="evalQ" aria-live="polite"></span>
     <div class="params" id="params"></div>
   </div>
 
@@ -196,13 +198,13 @@ mark.w{background:rgba(214,140,0,.22);color:inherit;border-radius:2px;padding:0 
   <section class="top">
     <div><h2 id="liveH">This run</h2>
       <div class="lh"><span>Method</span><span>Pick</span><span>Outcome</span><span>Edit distance to source</span><span>Byte distance to binary</span></div>
-      <div class="lu" id="lineup"><div class="empty">The picks appear here once every candidate is evaluated. No learned reranker runs here; it is in the stored results.</div></div></div>
-    <div><h2 id="storedH">Stored paper run</h2>
+      <div class="lu" id="lineup"><div class="empty">Picks appear once every candidate is scored.</div></div></div>
+    <div hidden><h2 id="storedH">Stored paper run</h2>
       <div class="lu st"><div class="lh"><span>Method</span><span>Pick</span><span>Outcome</span><span>Edit distance to source</span></div><div id="stored"><div class="empty">–</div></div></div>
       <p class="note" id="storedNote"></p></div>
   </section>
   <div class="strip" id="strip"></div>
-  <div class="legend"><span><i style="background:var(--pass)"></i>passes I/O</span><span><i style="background:var(--fail)"></i>fails I/O</span><span><i style="background:var(--ce)"></i>does not compile</span><span><i style="background:var(--acc);opacity:.5"></i>generating</span><span>Bold: picked by some method · <b style="color:var(--acc);font-size:10px">B</b> byte-exact</span></div>
+  <div class="legend"><span><i style="background:var(--pass)"></i>passes I/O</span><span><i style="background:var(--fail)"></i>fails I/O</span><span><i style="background:var(--ce)"></i>does not compile</span><span><i style="background:var(--acc);opacity:.5"></i>generating</span><span><i style="background:var(--mute)"></i>scoring</span><span>Bold: picked by some method · <b style="color:var(--acc);font-size:10px">B</b> byte-exact</span></div>
   <div class="cinfo" id="cinfo"></div>
   <section class="cmp">
     <div><div class="ph" id="leftTabs"><button data-t="src" class="on">Original source</button><button data-t="gh">Ghidra input</button><button data-t="prompt">Prompt sent</button><button data-t="hx">Hex-Rays</button></div><pre class="code" id="leftCode"></pre></div>
@@ -219,7 +221,8 @@ const nowS = () => Date.now() / 1000;
 const dur = (s) => s >= 60 && s % 60 === 0 ? `${s / 60} min` : s >= 60 ? mmss(s) : `${s} s`;
 const S = {model: "1.3b", split: "synth", setting: "stripped", opt: "O0", n: "8", fn: null, row: null};
 let cfg = null, ep = null, clockOff = 0, functions = [], fnInfo = null, stored = null;
-let R = null;  // the current run
+let R = null;       // the run shown on the page
+let active = null;  // the run still generating or scoring (may be hidden after a change of function or setting)
 let pendingConfirm = null;
 
 // ---------- C / asm colouring ----------
@@ -366,6 +369,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest(".seg button"); if (!b || b.disabled) return;
   const key = b.parentElement.dataset.key, prev = S[key];
   S[key] = b.dataset.v; syncSegs(); writeHash();
+  if (["split", "setting", "opt"].includes(key) && prev !== S[key]) clearRun();
   if (key === "split" && prev !== S.split) { S.fn = null; loadFunctions(); }
   else if (key === "setting" || key === "opt" || key === "model") { if (key !== "model") loadFunction(); else { loadStored(); renderEndpoint(); } renderList(); }
 });
@@ -397,17 +401,27 @@ $("fnSearch").addEventListener("keydown", (e) => {
 });
 $("fnList").addEventListener("mousedown", (e) => { const it = e.target.closest(".pi[data-id]"); if (it) choose(+it.dataset.id); });
 document.addEventListener("click", (e) => { if (!e.target.closest(".picker")) $("fnList").classList.remove("open"); });
-function choose(id) { S.fn = id; $("fnList").classList.remove("open"); $("fnSearch").value = ""; hlIndex = 0; writeHash(); loadFunction(); }
+function choose(id) { if (id !== S.fn) clearRun(); S.fn = id; $("fnList").classList.remove("open"); $("fnSearch").value = ""; hlIndex = 0; writeHash(); loadFunction(); }
 function pickRandom() {
   const ok = functions.filter((f) => f.has.includes(settingKey())), pool = ok.length ? ok : functions;
   choose(pool[Math.floor(Math.random() * pool.length)].id);
 }
 $("randomBtn").onclick = pickRandom;
 
+function clearRun() {
+  // a run's candidates belong to one function and setting: never show them next to another original
+  if (!active) $("evalQ").textContent = "";
+  if (!R) return;
+  R = null; cmpCache = null; lastRight = "";
+  $("lineup").innerHTML = `<div class="empty">Picks appear once every candidate is scored.</div>`;
+  $("liveH").textContent = "This run"; $("strip").innerHTML = ""; $("cinfo").innerHTML = "";
+  $("params").textContent = cfg ? `T=${cfg.temperature} · top_p=${cfg.top_p} · paper config per model` : "";
+  renderRight(true); renderLeft(); renderQueue();
+}
 async function loadFunction() {
   if (S.fn == null) return;
   fnInfo = await (await fetch(`/api/function?split=${S.split}&fn_id=${S.fn}&setting=${S.setting}&opt=${S.opt}`)).json();
-  if (!R || R.fn !== S.fn) {
+  if (!R) {
     $("h1").innerHTML = `<code>${esc(fnInfo.fname)}</code>: press Run to decompile it live.`;
     $("lede").innerHTML = `Test-set #${S.fn} (row ${fnInfo.row_index}) · ${S.split === "synth" ? "Synth" : "Real"}-${S.opt} · ${S.setting} · ${fnInfo.n_tests ?? "?"} I/O tests · <span class="mono" style="font-size:12px">${esc(fnInfo.path || "")}</span>`;
   }
@@ -435,8 +449,9 @@ function phase(m) {
   const s = ep && ep.models[m]; if (!s) return {p: "none"};
   const now = srvNow(), w = (s.health && s.health.workers) || {};
   if (s.starting_since) return {p: "starting", t: now - s.starting_since, s};
-  if (s.inflight) return {p: "busy", s};
-  if (s.billed_until && s.billed_until > now) return {p: sessLeft(s) > 0 ? "ready" : "stopping", t: s.billed_until - now, s};
+  if ((s.inflight_kinds || {}).run) return {p: "busy", s};
+  // a keep-warm ping in flight on a warm worker is still plain "Ready"
+  if (s.inflight || (s.billed_until && s.billed_until > now)) return {p: sessLeft(s) > 0 || s.inflight ? "ready" : "stopping", t: s.billed_until - now, s};
   if ((w.idle || 0) + (w.running || 0) > 0) return {p: "up-elsewhere", s};
   if ((w.initializing || 0) > 0) return {p: "init-elsewhere", s};
   return {p: "cold", s};
@@ -445,32 +460,38 @@ const usd = (x) => x == null ? "–" : `$${x.toFixed(2)}`;
 function renderEndpoint() {
   if (!cfg) return;
   if (!cfg.remote) {
+    const up = (ep && ep.up) || cfg.up;
     $("epTitle").textContent = "Local vLLM";
-    $("stBig").innerHTML = Object.entries(cfg.models).map(([m, v]) => `<span style="margin-right:16px"><span class="dot ${cfg.up[m] ? "ready" : "cold"}"></span> ${esc(v.label)} ${cfg.up[m] ? "ready" : "offline"}</span>`).join("");
-    $("stHealth").textContent = "Models served by local vLLM (live_ctl.sh start-vllm): no endpoint, no cost.";
+    $("stBig").innerHTML = Object.entries(cfg.models).map(([m, v]) => `<span style="margin-right:16px"><span class="dot ${up[m] ? "ready" : "cold"}"></span> ${esc(v.label)} ${up[m] ? "ready" : "not running"}</span>`).join("");
+    const off = Object.keys(cfg.models).filter((m) => !up[m]);
+    $("stHealth").innerHTML = off.length ? off.map((m) => `${esc(label(m))} not running. Start it: <code>${esc(cfg.models[m].start_cmd)}</code> (about a minute)`).join("<br>")
+      : "Generation on your GPUs; no cost.";
+    $("modelSeg").querySelectorAll("button").forEach((b) => { b.title = up[b.dataset.v] ? "" : "local server not running"; b.style.opacity = up[b.dataset.v] ? "" : ".55"; });
     $("epActs").style.display = "none"; $("tdNote").style.display = "none"; $("budgetBox").style.display = "none";
     return;
   }
   const m = S.model, P = phase(m), s = P.s || {}, L = label(m), sl = sessLeft(s);
-  $("epTitle").textContent = `Hosted endpoint · ${L}${s.endpoint_id ? " · " + s.endpoint_id : ""}`;
+  $("epTitle").textContent = `${L} · hosted`; $("epTitle").title = s.endpoint_id || "";
   let big = "";
-  if (P.p === "starting") big = `<span class="dot starting"></span> Starting ${esc(L)}… <span class="t">${mmss(P.t)}</span> <span class="mute" style="font-size:14px">(${esc(s.cold_hint)})</span>`;
-  else if (P.p === "busy") big = `<span class="dot busy"></span> Ready · ${s.inflight_kinds && s.inflight_kinds.run ? "generating" : "warm-up request in flight"}`;
+  if (P.p === "starting") big = `<span class="dot starting"></span> Starting the worker… <span class="t">${mmss(P.t)}</span> <span class="mute" style="font-size:14px">(cold start, ${esc(s.cold_hint)})</span>`;
+  else if (P.p === "busy") big = `<span class="dot busy"></span> Ready · generating`;
   else if (P.p === "ready") big = `<span class="dot ready"></span> Ready`;
-  else if (P.p === "stopping") big = `<span class="dot stopping"></span> Torn down · worker stops within <span class="t">${mmss(P.t)}</span>`;
-  else if (P.p === "up-elsewhere") big = `<span class="dot ready"></span> Worker up <span class="mute" style="font-size:14px">(started outside this page)</span>`;
-  else if (P.p === "init-elsewhere") big = `<span class="dot starting"></span> A worker is starting <span class="mute" style="font-size:14px">(started outside this page)</span>`;
-  else big = `<span class="dot cold"></span> Cold <span class="mute" style="font-size:14px">· starting takes ${esc(s.cold_hint || "a few minutes")}</span>`;
+  else if (P.p === "stopping") big = `<span class="dot stopping"></span> Torn down · stops in <span class="t">${mmss(P.t)}</span>`;
+  else if (P.p === "up-elsewhere") big = `<span class="dot ready"></span> Worker up`;
+  else if (P.p === "init-elsewhere") big = `<span class="dot starting"></span> Worker booting`;
+  else big = `<span class="dot cold"></span> Off · Start or Run starts it (${esc(s.cold_hint || "a few minutes")})`;
   $("stBig").innerHTML = big;
   const h = s.health, w = (h && h.workers) || {}, j = (h && h.jobs) || {};
-  let hl = h ? `Runpod health: workers <b>${w.initializing || 0}</b> initializing · <b>${w.idle || 0}</b> idle · <b>${w.running || 0}</b> running${w.throttled ? ` · <b>${w.throttled}</b> throttled (waiting for a GPU)` : ""}${w.unhealthy ? ` · <b>${w.unhealthy}</b> unhealthy` : ""} · jobs <b>${j.inQueue || 0}</b> in queue · <b>${j.inProgress || 0}</b> in progress`
-             : `Runpod health: ${esc(s.health_error || "not available")}`;
+  const wk = [["initializing", "booting"], ["idle", "idle"], ["running", "running"], ["throttled", "waiting for a GPU"], ["unhealthy", "unhealthy"]]
+    .filter(([k]) => w[k]).map(([k, t]) => `${w[k]} ${t}`);
+  const jb = [j.inQueue ? `${j.inQueue} queued` : "", j.inProgress ? `${j.inProgress} in progress` : ""].filter(Boolean);
+  let hl = h ? `Workers: ${wk.join(" · ") || "none"}${jb.length ? " · jobs: " + jb.join(" · ") : ""}` : `Runpod: ${esc(s.health_error || "not available")}`;
   if (s.last_cold_start_s) hl += ` · last cold start ${mmss(s.last_cold_start_s)}`;
-  if (P.p === "stopping") hl += `<br>This page sends no more requests; Runpod stops the worker ${dur(cfg.idle_timeout_s)} after the last one (the reviewer key cannot stop it directly).`;
   if (ep.unreachable) hl += ` · <span style="color:var(--fail)">live lab server unreachable</span>`;
   $("stHealth").innerHTML = hl;
   const ours = s.inflight || 0, warn = [];
-  if ((j.inQueue || 0) + (j.inProgress || 0) > ours) warn.push(`${(j.inQueue || 0) + (j.inProgress || 0) - ours} request(s) at the endpoint are not from this page${j.inQueue ? ` (${j.inQueue} in queue)` : ""}. The endpoint runs one worker, so another reviewer's run goes first and yours waits.`);
+  if (s.last_error && s.last_error[0] > srvNow() - 600) warn.push(s.last_error[1]);
+  if ((j.inQueue || 0) + (j.inProgress || 0) > ours) warn.push(`${(j.inQueue || 0) + (j.inProgress || 0) - ours} request(s) from elsewhere: yours waits behind them (one worker).`);
   $("stWarn").innerHTML = warn.map((x) => `<div class="warn">${esc(x)}</div>`).join("");
   // session controls
   const live = sl > 0;
@@ -478,20 +499,15 @@ function renderEndpoint() {
   $("startBtn").textContent = P.p === "starting" ? "Starting…" : `Start live session (${dur(cfg.session_s)})`;
   $("extendBtn").hidden = !live;
   $("tdBtn").disabled = !live && !["ready", "busy", "starting"].includes(P.p);
-  $("sessT").innerHTML = live ? `Session: <b>${mmss(sl)}</b> left` : "";
-  let note = sessNote;
-  if (live) {
-    const next = Math.max(0, cfg.keepwarm_ping_s - (srvNow() - (s.last_request_end || 0)));
-    note = `${P.p === "ready" ? `next keep-warm ping in ${mmss(next)} · ` : ""}a 1-token ping every ${dur(cfg.keepwarm_ping_s)} while this page is open`;
-  }
-  $("kwNote").textContent = note || "";
+  $("sessT").innerHTML = live ? `<b>${mmss(sl)}</b> left` : "";
+  $("kwNote").textContent = live ? "" : sessNote || "";
   // money (estimates)
   const spent = ep.spend_usd || 0, bud = ep.budget_usd, left = ep.left_usd;
-  $("spend").innerHTML = `${usd(spent)} <span class="mute" style="font-size:14px;font-weight:400">estimated spend this session</span>`;
+  $("spend").innerHTML = `${usd(spent)} <span class="mute" style="font-size:14px;font-weight:400">this session</span>`;
   $("meter").className = "meter" + (ep.over_budget ? " over" : "");
   $("meter").firstElementChild.style.width = `${Math.max(0, Math.min(100, 100 * (bud - left) / bud))}%`;
-  $("budgetLine").innerHTML = ep.over_budget ? `<span style="color:var(--fail)">Budget used up (estimate)</span>: the session ends and each Run asks first.`
-    : `Budget left <b>${usd(left)}</b> of ${usd(bud)} (estimate, shared with the command-line runs)`;
+  $("budgetLine").innerHTML = ep.over_budget ? `<span style="color:var(--fail)">Budget used up</span>: each Run asks first.`
+    : `<b>${usd(left)}</b> of ${usd(bud)} left`;
   $("rates").innerHTML = Object.entries(ep.models).map(([mm, x]) => `<tr><td>${esc(label(mm))} · $${fmt(x.price_per_hour, 2)}/h</td><td>${mmss(x.warm_seconds)} warm</td><td>${usd(x.spend_usd)}</td></tr>`).join("");
 }
 let sessNote = "", hiddenSince = null;
@@ -542,46 +558,83 @@ $("tdBtn").onclick = () => teardown(S.model);
 // ---------- run ----------
 $("runBtn").onclick = () => startRun(false);
 async function startRun(confirm) {
-  if (S.fn == null || (R && !R.ended)) return;
+  if (S.fn == null || active) return;
+  if (!cfg.remote && !((ep && ep.up) || cfg.up)[S.model]) { runMsg(`${label(S.model)}: local server not running. Start it: ${cfg.models[S.model].start_cmd}`); return; }
   const body = {model: S.model, split: S.split, setting: S.setting, opt: S.opt, fn_id: S.fn, n: +S.n, confirm_over_budget: !!confirm};
   const j = await post("/api/run", body);
   if (j.over_budget) return askConfirm(`${j.error}. Run ${label(S.model)} anyway?`, () => startRun(true));
-  if (j.error) { $("cinfo").innerHTML = `<span class="err">${esc(j.error)}</span>`; return; }
+  if (j.error) { runMsg(j.error); return; }
   const n = body.n;
-  R = {id: j.run_id, fn: S.fn, model: S.model, n, t0: performance.now(), ttft: null, prompt: "", refAsm: "", cands: Array.from({length: n}, (_, i) => ({i, text: "", final: null, ntok: 0, done: false, compile: null, io: null})),
-       rerank: null, summary: null, ended: false, sel: 0, error: null, params: null, cold: false};
+  const run = {id: j.run_id, fn: S.fn, model: S.model, n, t0: performance.now(), ttft: null, prompt: "", refAsm: "", cands: Array.from({length: n}, (_, i) => ({i, text: "", final: null, ntok: 0, done: false, compile: null, io: null})),
+       rerank: null, summary: null, ended: false, sel: 0, error: null, params: null, cold: false, stepT: {}};
+  R = active = run;
   $("runBtn").disabled = true;
-  $("h1").innerHTML = `<code>${esc(fnInfo.fname)}</code>: generating ${n} candidate${n > 1 ? "s" : ""} with ${esc(label(S.model))}…`;
-  renderAll();
+  renderAll(); renderQueue();
   const es = new EventSource(`/api/stream/${j.run_id}`);
+  const now = () => performance.now();
   const on = (k, f) => es.addEventListener(k, (e) => { f(JSON.parse(e.data)); dirty = true; });
-  on("prompt", (d) => { R.prompt = d.text; R.params = d; $("params").innerHTML = `T=${d.temperature} · top_p=${d.top_p} · max_tokens=${d.max_tokens} · n=${d.n}<br>${esc(d.config)}`; renderLeft(); });
-  on("endpoint", (d) => { R.cold = d.cold; pollEndpoints(); });
-  on("token", (d) => { const c = R.cands[d.i]; if (R.ttft == null) { R.ttft = (performance.now() - R.t0) / 1000; pollEndpoints(); } c.text += d.delta; c.ntok = d.n_tokens; });
-  on("done_gen", (d) => { const c = R.cands[d.i]; Object.assign(c, {final: d.text, ntok: d.n_tokens, done: true, finish: d.finish_reason, tps: d.tok_per_s, lp: d.logprob_lp}); });
-  on("compile", (d) => { const c = R.cands[d.i]; c.compile = d.ok; c.stderr = d.stderr_tail; c.compile_s = d.compile_s; });
-  on("io", (d) => { const c = R.cands[d.i]; c.io = d.pass; c.passed = d.passed; c.total = d.total; c.run_failed = d.run_failed; c.io_s = d.io_s; });
-  on("ref_asm", (d) => { R.refAsm = d.text; });
-  on("bytedist", (d) => { const c = R.cands[d.i]; Object.assign(c, {dist: d.score, exact: d.exact, asm: d.gen_asm, cdist: d.c_dist, eval_s: d.eval_s}); });
-  on("rerank", (d) => { R.rerank = d; R.sel = d.pick; });
-  on("summary", (d) => { R.summary = d; });
-  on("error", (d) => { R.error = d.message; });
-  on("end", () => { es.close(); R.ended = true; $("runBtn").disabled = false; pollEndpoints(); });
-  es.onerror = () => { if (es.readyState === 2) { R.ended = true; $("runBtn").disabled = false; } };
+  on("prompt", (d) => { run.prompt = d.text; run.params = d; if (R === run) { $("params").innerHTML = `T=${d.temperature} · top_p=${d.top_p} · max_tokens=${d.max_tokens} · n=${d.n}<br>${esc(d.config)}`; renderLeft(); } });
+  on("endpoint", (d) => { run.cold = d.cold; pollEndpoints(); });
+  on("token", (d) => { const c = run.cands[d.i]; if (run.ttft == null) { run.ttft = (now() - run.t0) / 1000; pollEndpoints(); } c.text += d.delta; c.ntok = d.n_tokens; });
+  on("done_gen", (d) => { const c = run.cands[d.i]; Object.assign(c, {final: d.text, ntok: d.n_tokens, done: true, finish: d.finish_reason, tps: d.tok_per_s, lp: d.logprob_lp, tGen: now()}); });
+  on("compile", (d) => { const c = run.cands[d.i]; c.compile = d.ok; c.stderr = d.stderr_tail; c.compile_s = d.compile_s; c.tComp = now(); });
+  on("io", (d) => { const c = run.cands[d.i]; c.io = d.pass; c.passed = d.passed; c.total = d.total; c.run_failed = d.run_failed; c.io_s = d.io_s; c.tIo = now(); });
+  on("ref_asm", (d) => { run.refAsm = d.text; });
+  on("bytedist", (d) => { const c = run.cands[d.i]; Object.assign(c, {dist: d.score, exact: d.exact, asm: d.gen_asm, cdist: d.c_dist, eval_s: d.eval_s}); });
+  on("rerank", (d) => { run.rerank = d; run.sel = d.pick; });
+  on("summary", (d) => { run.summary = d; });
+  on("error", (d) => { run.error = d.message; });
+  const finish = () => { run.ended = true; run.tEnd = now(); if (active === run) active = null; $("runBtn").disabled = false; dirty = true; renderQueue(); pollEndpoints(); };
+  on("end", () => { es.close(); finish(); });
+  es.onerror = () => { if (es.readyState === 2 && !run.ended) { if (!run.summary && !run.error) run.error = "lost the connection to the live lab server"; finish(); } };
 }
+function runMsg(t) { $("evalQ").innerHTML = `<span class="err">${esc(t)}</span>`; }
 let dirty = false;
-function frame() { if (dirty && R) { dirty = false; renderAll(); } requestAnimationFrame(frame); }
+function frame() { if (dirty) { dirty = false; if (R) renderAll(); renderQueue(); } requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
-setInterval(() => { if (R && !R.ended) renderCinfo(); }, 250);
+setInterval(() => { if (active) { renderQueue(); if (R === active) renderCinfo(); } }, 250);
 
-const cstatus = (c) => !c || c.compile === null ? (c && c.done ? "evalg" : "gen") : c.compile === false ? "ce" : c.io ? "pass" : "fail";
-const ctext = (c) => !c ? "–" : c.compile === null ? (c.done ? "evaluating" : "generating") : c.compile === false ? "compile error" : c.io ? "I/O pass" : (c.run_failed ? "run error" : "I/O fail");
+const cstatus = (c) => !c || c.compile === null ? (c && c.done ? "evalg" : "gen") : c.compile === false ? "ce" : c.io === null ? "evalg" : c.io ? "pass" : "fail";
+const ctext = (c) => !c ? "–" : c.compile === null ? (c.done ? "compiling" : "generating") : c.compile === false ? "compile error" : c.io === null ? "I/O tests…" : c.io ? "I/O pass" : (c.run_failed ? "run error" : "I/O fail");
+const scored = (c) => c.compile === false || (c.compile === true && c.io !== null);
+function progress(run) {
+  // the earliest unfinished step of a run (the steps overlap: each candidate is scored as soon as it is generated)
+  const c = run.cands, n = run.n, t = performance.now(), el = (from) => (t - from) / 1000;
+  const gen = c.filter((x) => x.done).length, comp = c.filter((x) => x.compile !== null).length, sc = c.filter(scored).length;
+  const since = (k) => run.stepT[k] ?? (run.stepT[k] = t);  // when this step became the current one
+  if (gen < n) {
+    if (run.ttft == null) return {k: 1, name: "Generating", note: run.cold ? `waiting for the worker to start · ${mmss(el(run.t0))}` : `waiting for the first token · ${mmss(el(run.t0))}`};
+    return {k: 1, name: "Generating", done: gen, note: mmss(el(run.t0))};
+  }
+  if (comp < n) return {k: 2, name: "Compiling", done: comp, note: mmss(el(since("comp")))};
+  if (sc < n) {
+    // I/O tests run in parallel; estimate from the candidates already tested
+    const fin = c.filter((x) => x.compile && x.io !== null && x.io_s != null), avg = fin.length ? fin.reduce((a, x) => a + x.io_s, 0) / fin.length : null;
+    const left = avg == null ? null : Math.max(...c.filter((x) => x.compile && x.io === null).map((x) => Math.max(5, avg - el(x.tComp))));
+    return {k: 3, name: "I/O tests and byte distance", done: sc, note: `${mmss(el(since("io")))} · ${left == null ? "can take a few minutes" : `about ${mmss(left)} left`}`};
+  }
+  return {k: 4, name: "Ranking", note: ""};
+}
+function renderQueue() {
+  const el = $("evalQ"); if (!el) return;
+  if (!active) {
+    $("runBtn").title = "";
+    if (R && R.error) el.innerHTML = `<span class="err">Stopped: ${esc(R.error)}</span>`;
+    else if (R && R.summary) { const T = R.summary.timings; el.innerHTML = `Done in ${mmss(T.total_s)} · generation ${fmt(T.gen_end_s, 1)} s · scoring finished ${mmss(Math.max(0, T.eval_end_s - T.gen_end_s))} later`; }
+    else if (!el.querySelector(".err")) el.textContent = "";
+    return;
+  }
+  const P = progress(active), n = active.n;
+  const cnt = P.done != null ? ` <b>${P.done}/${n}</b>` : "";
+  el.innerHTML = (R === active ? "" : "Previous run still scoring · ") + `Step ${P.k} of 4: <b>${esc(P.name)}</b>${cnt}${P.note ? " · " + esc(P.note) : "…"}`;
+  $("runBtn").title = "Run is available when the current run has finished scoring";
+}
 function liveMethods() {
   if (!R) return [];
   const n = R.n, ms = [{id: "n1", name: "N=1", sub: "first sample", key: 0}];
-  const allEval = R.cands.every((c) => c.compile !== null);
+  const allEval = R.cands.every(scored);
   const pass = R.cands.filter((c) => c.io);
-  ms.push({id: "oracle", name: `Oracle@${n}`, sub: allEval ? `${pass.length} of ${n} pass` : "after evaluation", key: allEval ? (pass.length ? pass[0].i : null) : undefined, oracle: true});
+  ms.push({id: "oracle", name: `Oracle@${n}`, sub: allEval ? `${pass.length} of ${n} pass` : "any candidate passes", key: allEval ? (pass.length ? pass[0].i : null) : undefined, oracle: true});
   if (n > 1) {
     if (!R.rerank || R.rerank.lp_order) ms.push({id: "lp", name: "Log Prob", sub: "length-penalised", key: R.rerank ? R.rerank.lp_pick : undefined});
     ms.push({id: "bd", name: "Byte Dist", sub: "lowest byte distance", key: R.rerank ? R.rerank.pick : undefined});
@@ -593,7 +646,7 @@ function renderLineup() {
   if (!R) return;
   $("liveH").textContent = `This run · ${label(R.model)} · N=${R.n}`;
   $("lineup").innerHTML = liveMethods().map((m) => {
-    if (m.key === undefined) return `<div class="row"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k mute">…</span><span class="s mute">${m.id === "n1" ? ctext(R.cands[0]) : "waiting"}</span><span></span><span></span></div>`;
+    if (m.key === undefined) return `<div class="row"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k mute">…</span><span class="s mute">${m.id === "n1" ? ctext(R.cands[0]) : R.error ? "–" : "after scoring"}</span><span></span><span></span></div>`;
     if (m.key === null) return `<div class="row"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k">–</span><span class="s fail">none passes</span><span></span><span></span></div>`;
     const c = R.cands[m.key];
     return `<button class="row${R.sel === m.key ? " on" : ""}" data-k="${m.key}"><span class="m">${esc(m.name)}<small>${esc(m.sub)}</small></span><span class="k">#${m.key}</span><span class="s ${cstatus(c)}">${ctext(c)}${c.exact ? ` <span style="color:var(--acc)">· BM</span>` : ""}</span>` +
@@ -623,7 +676,18 @@ function browseHref() {
   if (stored && stored.view) return `${base}#${new URLSearchParams({m: stored.model, s: stored.setting, sp: stored.split, p: stored.pool, f: stored.fid})}`;
   return base;
 }
-function updateBrowseLink() { $("browseLink").href = browseHref(); }
+let browseUp = null;
+function updateBrowseLink() {
+  const a = $("browseLink");
+  a.classList.toggle("off", browseUp === false);
+  if (browseUp === false) { a.removeAttribute("href"); a.title = `Results browser not running. Start it: ${(cfg && cfg.browse_cmd) || "python ae/explorer/browse_server.py"}`; }
+  else { a.href = browseHref(); a.title = "Stored paper results for this function (results browser)"; }
+}
+async function probeBrowse() {
+  // ask the results browser from this page, so the check sees the same host and port as the link
+  try { await fetch((cfg && cfg.browse_url) || "http://127.0.0.1:8775/", {mode: "no-cors", cache: "no-store"}); browseUp = true; } catch (e) { browseUp = false; }
+  updateBrowseLink();
+}
 function renderStrip() {
   if (!R) { $("strip").innerHTML = ""; return; }
   const picks = new Set(liveMethods().map((m) => m.key).filter((k) => k != null));
@@ -634,19 +698,19 @@ $("strip").onclick = (e) => { const b = e.target.closest(".cb"); if (b) { R.sel 
 function renderCinfo() {
   if (!R) return;
   const c = R.cands, n = R.n, el = (performance.now() - R.t0) / 1000;
-  const gen = c.filter((x) => x.done).length, ev = c.filter((x) => x.compile !== null).length, comp = c.filter((x) => x.compile).length, io = c.filter((x) => x.io).length;
-  let h = `<span><span class="v">${gen}/${n}</span> generated</span><span><span class="v">${ev}/${n}</span> evaluated</span><span><span class="v">${comp}/${ev}</span> compile</span><span><span class="v">${io}/${ev}</span> pass I/O</span>`;
+  const gen = c.filter((x) => x.done).length, ev = c.filter(scored).length, nc = c.filter((x) => x.compile !== null).length, comp = c.filter((x) => x.compile).length, io = c.filter((x) => x.io).length;
+  let h = `<span><span class="v">${gen}/${n}</span> generated</span><span><span class="v">${ev}/${n}</span> scored</span><span><span class="v">${comp}/${nc}</span> compile</span><span><span class="v">${io}/${ev}</span> pass I/O</span>`;
   if (R.ttft != null) h += `<span>first token <span class="v">${R.ttft.toFixed(1)} s</span>${R.cold ? " (cold start)" : ""}</span>`;
-  else if (!R.ended) h += `<span class="mute">waiting for the first token · ${mmss(el)}${R.cold ? " · the worker is starting" : ""}</span>`;
-  if (R.summary) { const T = R.summary.timings; h += `<span class="mute">generation ${T.gen_end_s}s · evaluation ${T.eval_end_s}s · rerank ${(T.rerank_s * 1000).toFixed(0)} ms · total ${T.total_s}s</span>`;
-    if (R.summary.left_usd != null) h += `<span>estimated spend this session <span class="v">${usd(R.summary.spend_usd)}</span> · budget left <span class="v">${usd(R.summary.left_usd)}</span> (estimates)</span>`; }
-  else if (!R.ended && R.ttft != null) h += `<span class="mute">${gen < n ? "generating" : "evaluating"} · ${el.toFixed(1)} s</span>`;
-  if (R.error) h += `<span class="err">error: ${esc(R.error)}</span>`;
+  if (R.summary && R.summary.left_usd != null) h += `<span>spend <span class="v">${usd(R.summary.spend_usd)}</span> · <span class="v">${usd(R.summary.left_usd)}</span> left</span>`;
   $("cinfo").innerHTML = h;
 }
 function renderHeadline() {
   if (!R || !fnInfo) return;
-  if (!R.summary) return;
+  if (!R.summary) {
+    const P = R.ended ? null : progress(R);
+    $("h1").innerHTML = `<code>${esc(fnInfo.fname)}</code>: ` + (R.error ? "the run stopped." : P ? `${esc(label(R.model))}, ${R.n} candidate${R.n > 1 ? "s" : ""} · ${esc(P.name)}…` : "");
+    return;
+  }
   const S2 = R.summary, ms = liveMethods().filter((m) => !m.oracle && m.key != null);
   const ok = ms.filter((m) => R.cands[m.key].io).map((m) => m.name), bad = ms.filter((m) => !R.cands[m.key].io).map((m) => m.name);
   const and = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
@@ -726,9 +790,10 @@ function renderAll() { renderLineup(); renderStrip(); renderCinfo(); renderHeadl
   const ms = Object.keys(cfg.models);
   $("modelSeg").innerHTML = ms.map((m) => `<button data-v="${m}">${esc(cfg.models[m].label)}</button>`).join("");
   if (!ms.includes(S.model)) S.model = ms.includes("1.3b") ? "1.3b" : ms[0];
-  $("barNote").textContent = cfg.remote ? "hosted endpoints · generation remote, evaluation and reranking on this machine" : "local vLLM";
+  const names = ms.map((m) => cfg.models[m].label).join(", ");
+  $("barNote").textContent = cfg.remote ? `hosted: ${names} · scoring on this machine` : `local vLLM: ${names}`;
   $("params").textContent = `T=${cfg.temperature} · top_p=${cfg.top_p} · paper config per model`;
-  syncSegs(); writeHash(); updateBrowseLink();
+  syncSegs(); writeHash(); probeBrowse(); setInterval(probeBrowse, 15000);
   await pollEndpoints();
   setInterval(() => { if (document.visibilityState === "visible" || (ep && Object.values(ep.models).some((s) => sessLeft(s) > 0))) pollEndpoints(); }, 2000);
   setInterval(() => { renderEndpoint(); sessionTick(); }, 1000);

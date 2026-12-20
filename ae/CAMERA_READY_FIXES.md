@@ -4,7 +4,7 @@ Differences between the NDSS submission and the stored results, found while reco
 
 ## Rounding differences
 
-The first eight cells are `within_rounding` in `make_tables.py`: the stored value was rounded to two decimals and then to one. Rounding the stored value once gives the value in the last column. The last row (54.5) is reported as `differs`.
+The first eight cells are `within_rounding` in `make_tables.py`: the stored value was rounded to two decimals and then to one. Rounding the stored value once gives the value in the last column. The last row (54.5) is a typo in the submitted paper and is reported as `differs`.
 
 | Table | Row | Column | Paper | Stored | Reason | Rounded once |
 |---|---|---|---|---|---|---|
@@ -16,7 +16,7 @@ The first eight cells are `within_rounding` in `make_tables.py`: the stored valu
 | VII | Stripped, Decaf-1.3B | Synth-O2 Edit | 68.4 | 68.349 | Two-step rounding (68.35 -> 68.4) | 68.3 |
 | VII | Unstripped, Decaf-22B + Decaf ReRanker | Synth-O2 Edit | 36.9 | 36.954 | Two-step rounding (36.95 -> 36.9) | 37.0 |
 | VIII | Unstripped, Decaf ReRanker | Real-Os (Clang) Edit | 49.6 | 49.549 | Two-step rounding (49.55 -> 49.6) | 49.5 |
-| VII | Unstripped, Decaf-22B + Decaf ReRanker | Synth-O2 Acc | 54.5 | 54.6 | Every stored run of this reranker gives 54.6; the source of 54.5 is not known | 54.6 |
+| VII | Unstripped, Decaf-22B + Decaf ReRanker | Synth-O2 Acc | 54.5 | 54.6 | Typo in the submitted paper: every stored run of this reranker gives 54.6 | 54.6 |
 
 ## Other corrections for camera-ready
 

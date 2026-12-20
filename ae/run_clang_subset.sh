@@ -137,7 +137,13 @@ for item in rr_cfgs:
 PY
 N_RUN="$(wc -l < "$OUT/input.jsonl" | tr -d ' ')"
 
-run() { echo "+ $*"; [[ "$DRY_RUN" == 1 ]] || "$@"; }
+# Each stage writes its full output to $OUT/logs/<stage>.log and shows a one-line progress status here (ae/logrun.sh).
+# DECAF_VERBOSE=1 prints everything instead.
+source "$REPO/ae/logrun.sh"
+export PYTHONUNBUFFERED=1
+step() {  # LABEL LOG REQUESTS cmd...
+    if [[ "$DRY_RUN" == 1 ]]; then shift 3; echo "+ $*"; else logrun "$@"; fi
+}
 echo "run directory: $OUT"
 echo "Table VIII subset: Decaf-22B $SETTING ${SPLIT}-O2, $N_RUN functions from $SUBSET, the stored 32 candidates each"
 
@@ -145,14 +151,16 @@ echo "Table VIII subset: Decaf-22B $SETTING ${SPLIT}-O2, $N_RUN functions from $
 if [[ "$RESUME" == 1 ]]; then
     echo "resume: reusing $OUT/reprocessed_clang.jsonl"
 else
-    run "$PY" scripts/reprocess_byte_asm_fast.py --config_path "$OUT/configs/clang_reprocess.yaml"
+    step "1/2 clang recompile" "$OUT/logs/clang_reprocess.log" 0 \
+        "$PY" scripts/reprocess_byte_asm_fast.py --config_path "$OUT/configs/clang_reprocess.yaml"
 fi
 
 # 3. Rerank the 32 candidates by their clang builds.
 RR_SECONDS=0
 for o in O2 Os; do for m in $RERANK; do
     T0=$SECONDS
-    run "$PY" scripts/eval_rerank.py --config "$OUT/configs/rerank_clang_${o}_${m}.yaml"
+    step "2/2 rerank clang -$o $m" "$OUT/logs/rerank_clang_${o}_${m}.log" 0 \
+        "$PY" scripts/eval_rerank.py --config "$OUT/configs/rerank_clang_${o}_${m}.yaml"
     [[ "$m" == vanilla ]] && RR_SECONDS=$((RR_SECONDS + SECONDS - T0))
 done; done
 

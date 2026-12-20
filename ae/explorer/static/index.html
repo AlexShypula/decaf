@@ -199,7 +199,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fmt = (x, d = 1) => (x === null || x === undefined || Number.isNaN(x)) ? "–" : Number(x).toFixed(d);
 const S = {views: [], view: null, rows: [], list: [], fidPos: new Map(), method: "n1", fid: null, rec: null, cand: null,
-  tab: "code", left: "src", diff: true, ws: false, wrap: false, asmBytes: false,
+  tab: "code", left: "gh", diff: true, ws: false, wrap: false, asmBytes: false,
   ghidraSrc: null, hexSrc: null, refAsm: null, candAsm: null, cache: new Map(), reqSeq: 0};
 
 async function api(path) {

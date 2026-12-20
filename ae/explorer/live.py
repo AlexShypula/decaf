@@ -4,7 +4,7 @@ and by log-probability. Evaluation and reranking run locally on CPU.
 
 Run inside the container from the repo root, with PYTHONPATH=<root>:<root>/src/idioms:
     python ae/explorer/live.py                 # hosted Decaf-1.3B / Decaf-22B from ae/endpoints.env, http://127.0.0.1:8776/
-    python ae/explorer/live.py --local         # local vLLM on 8801 (1.3B) and 8802 (6.7B), see live_ctl.sh start-vllm
+    python ae/explorer/live.py --local         # local vLLM (live_ctl.sh start-vllm): 1.3B :8801, 6.7B :8802, 22B :8803
     REMOTE_ENDPOINT_API_KEY=... python ae/explorer/live.py --backend-url https://.../openai/v1   # one endpoint, as before
 Pages: / and /lab (Live lab: endpoint timers, keep-warm, cost estimate), /live.html (the first live page).
 See ae/explorer/README.md.
@@ -18,17 +18,32 @@ import re
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from functools import lru_cache
 from concurrent.futures import ProcessPoolExecutor
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import logging
+
+import openai
 import yaml
 from openai import OpenAI
 from transformers import AutoTokenizer
+
+
+class _NoLongSequenceWarning(logging.Filter):
+    # Prompts.build encodes the whole prompt and then truncates it to max_model_len // 2 tokens (as the paper runs did),
+    # so transformers' "Token indices sequence length is longer than the specified maximum" warning does not apply.
+    def filter(self, record):
+        return not record.getMessage().startswith("Token indices sequence length is longer")
+
+
+logging.getLogger("transformers.tokenization_utils_base").addFilter(_NoLongSequenceWarning())
 
 from scripts.inference import prepare_batch_inputs
 from scripts.evaluator import EvalConfig, process_row
@@ -58,15 +73,23 @@ LABEL = {"1.3b": "Decaf-1.3B", "6.7b": "Decaf-6.7B", "22b": "Decaf-22B"}
 PAPER_GROUP = {"1.3b": "ours_base_1.3b", "6.7b": "ours_base_6.7b", "22b": "ours_base_merged_v2"}
 # hosted endpoints, as in ae/endpoints.env (read by ae/reproduce.sh too)
 ENDPOINT_VAR = {"1.3b": "DECAF_ENDPOINT_1_3B", "22b": "DECAF_ENDPOINT_22B"}
-# Local mode: `vllm serve <hf id> --served-model-name decaf-<size>` on these ports (ae/explorer/live_ctl.sh).
+# Local mode: `vllm serve <hf id> --served-model-name decaf-<size>` on these ports (ae/explorer/live_ctl.sh start-vllm).
 LOCAL_MODELS = {
     "1.3b": dict(name="decaf-1.3b", url="http://127.0.0.1:8801/v1", path=HF_ID["1.3b"], key="EMPTY"),
     "6.7b": dict(name="decaf-6.7b", url="http://127.0.0.1:8802/v1", path=HF_ID["6.7b"], key="EMPTY"),
+    "22b": dict(name="decaf-22b", url="http://127.0.0.1:8803/v1", path=HF_ID["22b"], key="EMPTY"),
 }
+LOCAL_DEFAULT = ("1.3b", "6.7b")  # what `live_ctl.sh start-vllm` starts with no model argument
+
+
+def start_cmd(model):
+    return f"bash ae/explorer/live_ctl.sh start-vllm {model}"
 MODELS = {}       # size -> dict(name, url, path, key[, health]) of the models this server offers
 TRACKERS = {}     # size -> EndpointTracker (hosted endpoints only)
 REMOTE = False    # True when the models are hosted endpoints (billed while a worker is up)
 BROWSE_URL = "http://127.0.0.1:8775/"
+BROWSE_CMD = "python ae/explorer/browse_server.py"   # shown when the results browser does not answer
+WORKERS = 16
 STATIC = Path(__file__).parent / "static"
 
 
@@ -84,12 +107,50 @@ SESSION_S = env_float("DECAF_SESSION_MINUTES", 60) * 60         # a live session
 EXTEND_S = 30 * 60
 HIDDEN_TEARDOWN_S = 300                                         # the page tears down after this long hidden
 PRICE_PER_HOUR = {"1.3b": spend.price_per_hour("1.3b"), "22b": spend.price_per_hour("22b")}
-COLD_HINT = {"22b": "usually 3–4 min from cold", "1.3b": "up to ~10 min from cold"}
+COLD_HINT = {"1.3b": "usually 1–3 min", "22b": "usually 3–5 min"}
 
 
 def read_endpoints_file(path):
     # ae/spend.py: the rules of ae/reproduce.sh (KEY=VALUE, nothing executed, environment wins)
     return spend.read_endpoints_file(path)
+
+
+HTTP_HINT = {401: "the API key is invalid: check REMOTE_ENDPOINT_API_KEY in endpoints.env",
+             403: "the API key lacks permission for this endpoint",
+             404: "endpoint or model not found: check the endpoint URL in endpoints.env",
+             429: "the endpoint is busy or rate-limited: try again in a minute"}
+
+
+def http_hint(status):
+    return HTTP_HINT.get(status) or ("server error on the endpoint: try again in a minute" if status and status >= 500 else "")
+
+
+def _no_key(text):
+    # never echo a key, even if a server reflects it
+    for m in MODELS.values():
+        if m.get("key") and len(m["key"]) > 6:
+            text = text.replace(m["key"], "***")
+    return text
+
+
+def explain_error(e, model):
+    """One plain line for a failed request: what failed, the HTTP status and the server's own message, and a hint."""
+    lab, m = LABEL.get(model, model), MODELS.get(model, {})
+    if not REMOTE and isinstance(e, openai.APIConnectionError) and not isinstance(e, openai.APITimeoutError):
+        return f"{lab}: local server not running ({m.get('url', '')}). Start it: {start_cmd(model)}"
+    if isinstance(e, openai.APITimeoutError):
+        return f"{lab}: no answer before the timeout. The worker may still be starting or busy: try again in a minute."
+    if isinstance(e, openai.APIConnectionError):
+        return f"{lab}: cannot reach {m.get('url', 'the endpoint')} ({type(e.__cause__ or e).__name__}). Check the network and the endpoint URL."
+    if isinstance(e, openai.APIStatusError):
+        body = e.body if e.body is not None else (e.response.text if e.response is not None else "")
+        if isinstance(body, dict):
+            body = body.get("error") or body.get("message") or body.get("detail") or body
+            body = body.get("message", body) if isinstance(body, dict) else body
+        detail = " ".join(str(body or e.message or "").split())[:300]
+        hint = http_hint(e.status_code)
+        return _no_key(f"{lab}: HTTP {e.status_code}" + (f" ({detail})" if detail else "") + (f". {hint[0].upper()}{hint[1:]}." if hint else ""))
+    return _no_key(f"{lab}: {type(e).__name__}: {e}")
 
 
 @lru_cache(maxsize=None)
@@ -222,6 +283,7 @@ class EndpointTracker:
         self.session_until = None   # live session: the page keeps the worker warm until then
         self.last_request_start = self.last_request_end = None
         self.health, self.health_t, self.health_err = None, 0.0, None
+        self.last_error = None      # (time, plain message) of this server's last failed request
 
     # ---- Runpod /health ----
     def get_health(self, max_age=4.0):
@@ -231,8 +293,16 @@ class EndpointTracker:
         try:
             with urllib.request.urlopen(req, timeout=6) as r:
                 h, err = json.loads(r.read()), None
-        except Exception as e:  # message only: never echo headers
-            h, err = None, f"{type(e).__name__}: {getattr(e, 'code', '') or getattr(e, 'reason', '') or ''}".strip(": ")
+        except urllib.error.HTTPError as e:  # status, the server's message and a hint; never the headers
+            try:
+                body = " ".join(e.read(300).decode("utf-8", "replace").split())
+            except Exception:
+                body = ""
+            hint = http_hint(e.code)
+            h, err = None, _no_key(f"HTTP {e.code}" + (f" ({body})" if body else "") + (f": {hint}" if hint else ""))
+        except Exception as e:
+            reason = getattr(e, "reason", "") or ("timed out" if isinstance(e, TimeoutError) else "")
+            h, err = None, f"cannot reach Runpod: {type(e).__name__}" + (f" ({reason})" if reason else "")
         with self.lock:
             self.health, self.health_err, self.health_t = h, err, time.time()
         return h, err
@@ -256,6 +326,7 @@ class EndpointTracker:
 
     def first_response(self):
         with self.lock:
+            self.last_error = None
             if self.starting_since is not None:
                 self.last_cold_start_s = time.time() - self.starting_since
                 self.starting_since = None
@@ -320,7 +391,8 @@ class EndpointTracker:
                         billed_until=bu if self.billed_from is not None else None,
                         last_request_end=self.last_request_end, last_request_start=self.last_request_start,
                         warm_seconds=round(self.warm_seconds(now), 1), spend_usd=round(self.spend(now), 4),
-                        price_per_hour=PRICE_PER_HOUR.get(self.model), cold_hint=COLD_HINT.get(self.model, ""))
+                        price_per_hour=PRICE_PER_HOUR.get(self.model), cold_hint=COLD_HINT.get(self.model, ""),
+                        last_error=self.last_error)
 
 
 def session_spend():
@@ -349,7 +421,9 @@ def tiny_request(model, kind):
         t.first_response()
         ok = True
     except Exception as e:
-        print(f"{kind} {model}: {type(e).__name__}", flush=True)
+        msg = explain_error(e, model)
+        t.last_error = (time.time(), msg)
+        print(f"{kind}: {msg}", flush=True)
     finally:
         t.end(kind, ok)
 
@@ -457,7 +531,7 @@ def run_pipeline(run, catalog, prompts, pool):
                 err = r.get("compilation_errors") or ""
                 run.emit("compile", i=i, ok=ok, stderr_tail=str(err)[-800:], compile_s=round(dt, 2))
         if ok:
-            pool.submit(eval_candidate, row, text, split, setting, opt, True).add_done_callback(
+            pool.io.submit(eval_candidate, row, text, split, setting, opt, True).add_done_callback(
                 lambda f, i=i, t1=dt: on_eval(i, f, t1))
         else:
             on_eval(i, None, dt, compiled=r)
@@ -537,7 +611,7 @@ def run_pipeline(run, catalog, prompts, pool):
                     run.emit("done_gen", i=i, text=text, n_tokens=ntok[i], finish_reason=c.finish_reason,
                              gen_s=round(gen_s, 2), tok_per_s=round(ntok[i] / gen_s, 1) if gen_s > 0 else None,
                              logprob=lp, logprob_lp=logprob_lp_rerank(lp_sum[i], lp_len[i]) if lp else None)
-                    pool.submit(eval_candidate, row, text, split, setting, opt, False).add_done_callback(
+                    pool.compile.submit(eval_candidate, row, text, split, setting, opt, False).add_done_callback(
                         lambda f, i=i, text=text: on_compile(i, text, f))
             if now - last_flush > 0.05:
                 for i in range(n):
@@ -545,6 +619,10 @@ def run_pipeline(run, catalog, prompts, pool):
                         run.emit("token", i=i, delta=pending[i], n_tokens=ntok[i])
                         pending[i] = ""
                 last_flush = now
+    except Exception as e:
+        if tracker:
+            tracker.last_error = (time.time(), explain_error(e, model))
+        raise
     finally:
         if tracker:
             tracker.end("run")
@@ -582,14 +660,15 @@ def run_pipeline(run, catalog, prompts, pool):
 def check_servers():
     if REMOTE:  # not probed with a request: any completion may start a billed worker (Live lab shows /health instead)
         return {m: True for m in MODELS}
-    up = {}
-    for m, v in MODELS.items():
-        try:
-            urllib.request.urlopen(v["url"].replace("/v1", "/health"), timeout=2)
-            up[m] = True
-        except Exception:
-            up[m] = False
-    return up
+    return {m: local_up(v["url"]) for m, v in MODELS.items()}
+
+
+def local_up(url):
+    try:
+        urllib.request.urlopen(url.replace("/v1", "/health"), timeout=2)
+        return True
+    except Exception:
+        return False
 
 
 def make_handler(catalog, prompts, pool, runs, stored):
@@ -626,9 +705,11 @@ def make_handler(catalog, prompts, pool, runs, stored):
                 self.send_page("live.html")
             elif u.path == "/api/config":
                 self.send_json(dict(models={m: dict(name=v["name"], path=v["path"], label=LABEL.get(m, m),
-                                                    endpoint_id=TRACKERS[m].endpoint_id if m in TRACKERS else None)
+                                                    endpoint_id=TRACKERS[m].endpoint_id if m in TRACKERS else None,
+                                                    url=None if REMOTE else v["url"], start_cmd=None if REMOTE else start_cmd(m))
                                             for m, v in MODELS.items()},
-                                    up=check_servers(), remote=REMOTE, browse_url=BROWSE_URL,
+                                    up=check_servers(), remote=REMOTE, browse_url=BROWSE_URL, browse_cmd=BROWSE_CMD,
+                                    workers=WORKERS,
                                     idle_timeout_s=IDLE_TIMEOUT_S, price_per_hour=PRICE_PER_HOUR, budget_usd=spend.budget_usd(),
                                     keepwarm_ping_s=KEEPWARM_PING_S, session_s=SESSION_S, extend_s=EXTEND_S,
                                     hidden_teardown_s=HIDDEN_TEARDOWN_S, cold_hint=COLD_HINT,
@@ -636,7 +717,7 @@ def make_handler(catalog, prompts, pool, runs, stored):
             elif u.path == "/api/endpoints":
                 now = time.time()
                 left = budget_left() if REMOTE else None
-                self.send_json(dict(now=now, remote=REMOTE, idle_timeout_s=IDLE_TIMEOUT_S,
+                self.send_json(dict(now=now, remote=REMOTE, idle_timeout_s=IDLE_TIMEOUT_S, up=None if REMOTE else check_servers(),
                                     models={m: t.snapshot() for m, t in TRACKERS.items()},
                                     spend_usd=round(session_spend(), 4), budget_usd=spend.budget_usd(),
                                     left_usd=None if left is None else round(left, 4), over_budget=REMOTE and left <= 0))
@@ -725,12 +806,20 @@ def make_handler(catalog, prompts, pool, runs, stored):
                 return self.send_json({"error": "bad parameters"}, 400)
             if self.budget_block(p):
                 return
+            if not REMOTE and not check_servers()[params["model"]]:
+                m = params["model"]
+                return self.send_json({"error": f"{LABEL.get(m, m)}: local server not running. Start it: {start_cmd(m)}"}, 503)
             run_id = uuid.uuid4().hex[:12]
             runs[run_id] = run = Run(params)
 
             def target():
                 try:
                     run_pipeline(run, catalog, prompts, pool)
+                except openai.OpenAIError as e:  # endpoint / server errors: one plain line, no traceback
+                    msg = explain_error(e, params["model"])
+                    print(f"run: {msg}", flush=True)
+                    run.emit("error", message=msg)
+                    run.finish()
                 except Exception as e:
                     import traceback
                     traceback.print_exc()
@@ -776,8 +865,7 @@ def configure_models(args):
     (or with --local) local vLLM."""
     global REMOTE
     if args.local:
-        MODELS.update(LOCAL_MODELS)
-        return "local vLLM: " + ", ".join(f"{m} {v['url']}" for m, v in MODELS.items())
+        return configure_local(args.local)
     env = read_endpoints_file(args.endpoints_file)
     key = env.get("REMOTE_ENDPOINT_API_KEY")
     if args.backend_url:
@@ -794,11 +882,34 @@ def configure_models(args):
     for m, (url, name) in hosted.items():
         MODELS[m] = dict(name=name, url=url.rstrip("/"), path=HF_ID.get(m, name), key=key)
         TRACKERS[m] = EndpointTracker(m, url, key)
-    return "hosted endpoints: " + ", ".join(f"{LABEL.get(m, m)} {v['url']}" for m, v in MODELS.items()) + " (key not shown)"
+    return (f"hosted endpoints, serving {', '.join(LABEL.get(m, m) for m in MODELS)} (Decaf-6.7B: --local only): "
+            + ", ".join(v["url"] for v in MODELS.values()) + " (key not shown)")
+
+
+def configure_local(which):
+    """--local: the local vLLM servers that answer now (or the sizes given, e.g. --local 1.3b,22b). Prints, per model,
+    whether its server is up and the command that starts it."""
+    if which == "auto":
+        sizes = [m for m, v in LOCAL_MODELS.items() if local_up(v["url"])] or list(LOCAL_DEFAULT)
+    else:
+        sizes = [x.strip().lower() for x in which.split(",") if x.strip()]
+        bad = [x for x in sizes if x not in LOCAL_MODELS]
+        if bad or not sizes:
+            raise SystemExit(f"--local: unknown model {', '.join(bad) or which!r}; choose from {', '.join(LOCAL_MODELS)}")
+    for m in sizes:
+        MODELS[m] = LOCAL_MODELS[m]
+    up = check_servers()
+    lines = [f"local vLLM, serving {', '.join(LABEL[m] for m in MODELS)}:"]
+    for m, v in MODELS.items():
+        lines.append(f"  {LABEL[m]:<11} {v['url']}  " + ("running" if up[m] else f"NOT RUNNING: start it with  {start_cmd(m)}"))
+    if not any(up.values()):
+        lines.append("  no local server answers yet; the page shows each model as not running until its server is up "
+                     "(vLLM takes about a minute to load).")
+    return "\n".join(lines)
 
 
 def main():
-    global BROWSE_URL
+    global BROWSE_URL, BROWSE_CMD, WORKERS
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 inside a container with a published port")
     ap.add_argument("--port", type=int, default=8776)
@@ -808,7 +919,9 @@ def main():
                     if (REPO / "ae" / "endpoints.env").exists() or not (REPO / "data" / "endpoints.env").exists()
                     else str(REPO / "data" / "endpoints.env")),
                     help="KEY=VALUE file with DECAF_ENDPOINT_1_3B, DECAF_ENDPOINT_22B, REMOTE_ENDPOINT_API_KEY (env wins)")
-    ap.add_argument("--local", action="store_true", help="use local vLLM servers (live_ctl.sh start-vllm) even if endpoints are configured")
+    ap.add_argument("--local", nargs="?", const="auto", default=None, metavar="SIZES",
+                    help="use local vLLM servers (live_ctl.sh start-vllm) instead of the hosted endpoints: with no value, the ones "
+                         "that answer now (1.3b :8801, 6.7b :8802, 22b :8803; 1.3b and 6.7b if none answers); or a list, e.g. --local 1.3b,22b")
     ap.add_argument("--backend-url", default=None,
                     help="one OpenAI-compatible endpoint (e.g. https://api.runpod.ai/v2/<id>/openai/v1) instead of endpoints.env; "
                          "API key from env REMOTE_ENDPOINT_API_KEY")
@@ -819,6 +932,9 @@ def main():
     ap.add_argument("--index", default=None, help="Reader index for the stored paper picks (default <data-root>/ae_explorer_cache/index.json)")
     args = ap.parse_args()
     BROWSE_URL = args.browse_url
+    WORKERS = args.workers
+    BROWSE_CMD = ("python ae/explorer/browse_server.py" + (f" --data-root {args.data_root}" if args.data_root != DATA else "")
+                  + (" --host 0.0.0.0" if args.host == "0.0.0.0" else ""))
     set_data_root(args.data_root)
     print(configure_models(args), flush=True)
     if REMOTE:
@@ -829,9 +945,14 @@ def main():
     catalog = Catalog()
     prompts = Prompts(catalog, list(MODELS))
     stored = StoredRuns(args.index or os.path.join(args.data_root, "ae_explorer_cache", "index.json"))
-    pool = ProcessPoolExecutor(max_workers=args.workers, initializer=os.nice, initargs=(10,))
+    # two pools: the one-compile check of each finished candidate never waits behind the I/O tests (10 to 30 harness
+    # compiles each, about 2 min) of earlier candidates
+    n_compile = args.workers  # 32 compile checks: about 10 s on 16 workers, 40 s on 4
+    pool = SimpleNamespace(compile=ProcessPoolExecutor(max_workers=n_compile, initializer=os.nice, initargs=(10,)),
+                           io=ProcessPoolExecutor(max_workers=args.workers, initializer=os.nice, initargs=(10,)))
     # start the workers now, before the server socket exists: forked later, they would hold the port after a crash
-    list(pool.map(time.sleep, [0.5] * args.workers))
+    list(pool.compile.map(time.sleep, [0.5] * n_compile))
+    list(pool.io.map(time.sleep, [0.5] * args.workers))
     # SIGTERM (live_ctl.sh stop) exits normally, so the spend of an open stretch reaches the ledger (atexit)
     import signal
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
@@ -840,7 +961,7 @@ def main():
     combos = [(m, sp, s, o) for m in MODELS for sp in TEST_SETS for s in ("stripped", "unstripped") for o in ("O0", "O2")]
     threading.Thread(target=lambda: [prompts.max_tokens(*c) for c in combos], daemon=True).start()
     threading.Thread(target=stored._load, daemon=True).start()
-    print(f"live lab on http://{args.host}:{args.port}/  (first live page: /live.html)", flush=True)
+    print(f"live lab on http://{args.host}:{args.port}/  (Ctrl+C stops it)", flush=True)
     ThreadingHTTPServer((args.host, args.port), make_handler(catalog, prompts, pool, runs, stored)).serve_forever()
 
 

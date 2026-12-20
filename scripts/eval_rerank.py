@@ -587,7 +587,7 @@ def main(args: SearchConfig):
         pct_reloc_exact_match_at_1 = np.mean(best_of_n_reloc_exact_match[1]) if best_of_n_reloc_exact_match[1] else 0.0
         pct_stripped_reloc_exact_match_at_1 = np.mean(best_of_n_stripped_reloc_exact_match[1]) if best_of_n_stripped_reloc_exact_match[1] else 0.0
         pbar.set_description(
-            f"Processing rows (@1: total: {n_total}, accuracy: {pct_correct_at_1:.2f}%, c_dist: {pct_c_dist_at_1:.2f}%, runtime_ok: {pct_runtime_ok_at_1:.2f}%, compile_ok: {pct_compile_ok_at_1:.2f}%, io_percentage: {pct_io_percentage_at_1:.2f}%)"
+            f"Processing rows (@1: total: {n_total}, accuracy: {100 * pct_correct_at_1:.2f}%, c_dist: {100 * pct_c_dist_at_1:.2f}%, runtime_ok: {100 * pct_runtime_ok_at_1:.2f}%, compile_ok: {100 * pct_compile_ok_at_1:.2f}%, io_percentage: {pct_io_percentage_at_1:.2f}%)"
         )
         pbar.update(1)
     pbar.close()
