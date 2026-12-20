@@ -142,7 +142,7 @@ We have a UI explorer that you can spin up to look at the paper's results one fu
 | Live           | Decompiles a function you choose in real time, end to end: it generates candidates on our hosted Decaf-1.3B or Decaf-22B endpoint, compiles and tests each one, and reranks them by byte distance and log probability as they finish. To keep it simple and cheap, the live mode does not run the 32B Decaf ReRanker; the Decaf-22B and LLM4Decompile runs below do. | Uses our GPU budget (see below).                  |
 
 
-It runs inside the container started in "Start the container". Run both servers, each in its own terminal (`docker exec -it decaf-ae /bin/bash` opens a second one), so the live page's "Stored results" link works. Ctrl+C stops each.
+It runs inside the container started in "Start the container". Run the two servers below in two separate shells. Ctrl+C stops a server.
 
 ```bash
 python ae/explorer/index_results.py --data-root /workspaces/decompile_search/data    # once, a few seconds for the AE download
