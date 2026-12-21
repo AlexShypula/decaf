@@ -118,7 +118,9 @@ docker run -it --rm --name decaf-ae --user $(id -u):$(id -g) -v "$DATA_DIR":/wor
     -p 8775:8775 -p 8776:8776 decaf-ae:cpu bash
 ```
 
-The prompt then looks like `decaf@3f2a9c1b7d4e:/workspaces/decompile_search$` (or `I have no name!@3f2a9c1b7d4e:...` if your user id is not 1000; that is harmless). If you want to spin up multiple shell sessions with the container you can run `docker exec -it decaf-ae /bin/bash`.
+The prompt then looks like `decaf@3f2a9c1b7d4e:/workspaces/decompile_search$`. If you want to spin up multiple shell sessions with the container you can run `docker exec -it decaf-ae /bin/bash`.
+
+The code inside the container comes from the image; only the data directory is mounted. Recomputed tables and run outputs are written to `$DATA_DIR/ae_outputs/` on your host machine (inside the container they appear as `ae/tables/` and `ae_runs/`).
 
 ### Local GPUs (optional)
 
