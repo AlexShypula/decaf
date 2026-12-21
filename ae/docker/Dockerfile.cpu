@@ -106,7 +106,9 @@ RUN pip install --no-cache-dir --no-deps --no-build-isolation -e src/idioms
 # The README starts the container with --user $(id -u):$(id -g), so that files written to the mounted data folder
 # belong to the reviewer. Let any uid write the repo (run outputs, logs, tables) and use the CodeQL packs in
 # /home/decaf; git would otherwise refuse the repo as owned by another user.
+# The entrypoint names that uid "decaf" in /etc/passwd (otherwise the prompt reads "I have no name!").
 RUN chmod -R a+rwX /workspaces/decompile_search /home/decaf \
+ && chmod a+w /etc/passwd /etc/group \
  && cd / && git config --system --add safe.directory '*'
 USER $USERNAME
 
