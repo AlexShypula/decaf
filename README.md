@@ -349,18 +349,6 @@ ae/reproduce.sh juliet
 Time: about 9 minutes on 16 cores. (`ae/reproduce.sh juliet-quick` runs 20 functions in about 2 minutes; it checks
 the pipeline, and its numbers are not comparable to the paper.)
 
-Expected output (results may differ due to stochasticity of LLMs):
-
-```
-Table V, Juliet (CodeQL)
-                     F1       P       R   | paper F1       P       R
-Ghidra              1.7   100.0     0.8   |      1.7   100.0     0.8
-Byte Dist          25.0   100.0    14.3   |     25.0   100.0    14.3
-Log Prob           29.6    91.3    17.6   |     29.6    91.3    17.6
-Decaf ReRanker     29.8    95.5    17.6   |     29.8    95.5    17.6
-MATCHES the paper
-```
-
 Full run: `scripts/juliet/run_juliet_pipeline.sh` regenerates the 32 candidates per function on a GPU and then runs  
 the same analysis.
 
